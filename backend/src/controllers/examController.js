@@ -318,7 +318,7 @@ const getAttemptDetails = async (req, res) => {
       return res.status(404).json({ message: 'Attempt not found' });
     }
     // Security check: must belong to employee or admin
-    if (attempt.employee.toString() !== req.user.id && req.user.role !== 'ADMIN') {
+    if (attempt.employee.toString() !== req.user.id && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'HOD') {
       return res.status(403).json({ message: 'Access denied' });
     }
     res.json(attempt);

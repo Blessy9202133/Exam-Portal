@@ -30,12 +30,12 @@ import { AuthService, Employee } from '../../services/auth.service';
 
           <!-- Standard Navigation Links when not in Exam -->
           <ul class="navbar-nav me-auto mb-2 mb-lg-0" *ngIf="currentEmployee && !isExamActive">
-            <li class="nav-item" *ngIf="currentEmployee.role === 'EMPLOYEE'">
+            <li class="nav-item" *ngIf="currentEmployee.role === 'EMPLOYEE' || currentEmployee.role === 'SUPER_ADMIN' || currentEmployee.role === 'HOD'">
               <a class="nav-link" routerLink="/dashboard" routerLinkActive="active">
                 <i class="bi bi-house-door me-1"></i> Dashboard
               </a>
             </li>
-            <li class="nav-item" *ngIf="currentEmployee.role === 'EMPLOYEE'">
+            <li class="nav-item" *ngIf="currentEmployee.role === 'EMPLOYEE' || currentEmployee.role === 'SUPER_ADMIN' || currentEmployee.role === 'HOD'">
               <a class="nav-link" routerLink="/my-attempts" routerLinkActive="active">
                 <i class="bi bi-journal-check me-1"></i> My Score History
               </a>

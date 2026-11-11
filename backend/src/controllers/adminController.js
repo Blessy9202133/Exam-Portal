@@ -20,7 +20,7 @@ const buildEmployeeIdQuery = (ids) => {
   if (validObjectIds.length > 0) {
     orConditions.push({ _id: { $in: validObjectIds } });
   }
-  return { $or: orConditions, role: 'EMPLOYEE' };
+  return { $or: orConditions, role: { $ne: 'ADMIN' } };
 };
 
 // Helper to build reporting manager query conditions for Super Admin
@@ -86,7 +86,7 @@ const getStats = async (req, res) => {
     ];
 
     let departments = [];
-    let empFilter = { role: 'EMPLOYEE' };
+    let empFilter = { role: { $ne: 'ADMIN' } };
     let qFilter = {};
     let attemptFilter = {};
 
@@ -97,7 +97,8 @@ const getStats = async (req, res) => {
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         empFilter.$or = orConditions;
-        const reportees = await Employee.find({ $or: orConditions }).select('employeeId');
+        empFilter.employeeId = { $ne: req.user.employeeId };
+        const reportees = await Employee.find({ $or: orConditions, employeeId: { $ne: req.user.employeeId } }).select('employeeId');
         const reporteeEmpIds = reportees.map((e) => e.employeeId);
         attemptFilter = { employeeId: { $in: reporteeEmpIds } };
       } else {
@@ -531,17 +532,23 @@ const getExamAccessList = async (req, res) => {
   try {
     const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
     const { department, status, search } = req.query;
-    let baseConditions = [{ role: 'EMPLOYEE' }];
+    let baseConditions = [{ role: { $ne: 'ADMIN' } }];
 
     if (isSuperAdmin) {
+      // Exclude oneself from one's own exam candidate list
+      baseConditions.push({ employeeId: { $ne: req.user.employeeId } });
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         baseConditions.push({ $or: orConditions });
       } else if (req.user?.department) {
         baseConditions.push({ department: req.user.department });
       }
-    } else if (department && department.trim()) {
-      baseConditions.push({ department: department.trim() });
+    } else {
+      // Full Master Admin sees all potential test candidates across company (excluding Master Admin 123456 itself)
+      baseConditions.push({ employeeId: { $ne: '123456' } });
+      if (department && department.trim()) {
+        baseConditions.push({ department: department.trim() });
+      }
     }
 
     if (search && search.trim()) {
@@ -635,10 +642,11 @@ const enableExamLinks = async (req, res) => {
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         query = {
-          $and: [query, { $or: orConditions }],
+          $and: [query, { $or: orConditions }, { employeeId: { $ne: req.user.employeeId } }],
         };
       } else if (req.user?.department) {
         query.department = req.user.department;
+        query.employeeId = { $ne: req.user.employeeId };
       }
     }
 
@@ -700,10 +708,11 @@ const grantReattempt = async (req, res) => {
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         query = {
-          $and: [query, { $or: orConditions }],
+          $and: [query, { $or: orConditions }, { employeeId: { $ne: req.user.employeeId } }],
         };
       } else if (req.user?.department) {
         query.department = req.user.department;
+        query.employeeId = { $ne: req.user.employeeId };
       }
     }
 
@@ -758,10 +767,11 @@ const revokeExamLink = async (req, res) => {
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         query = {
-          $and: [query, { $or: orConditions }],
+          $and: [query, { $or: orConditions }, { employeeId: { $ne: req.user.employeeId } }],
         };
       } else if (req.user?.department) {
         query.department = req.user.department;
+        query.employeeId = { $ne: req.user.employeeId };
       }
     }
 

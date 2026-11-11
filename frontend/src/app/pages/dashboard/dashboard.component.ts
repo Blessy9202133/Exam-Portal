@@ -19,8 +19,8 @@ import { AuthService, Employee } from '../../services/auth.service';
             </p>
           </div>
           <div class="col-md-5 text-md-end mt-3 mt-md-0">
-            <!-- ADMIN Action Button -->
-            <a *ngIf="employee.role === 'ADMIN'" routerLink="/admin" class="btn btn-warning btn-lg px-4 fw-bold shadow-sm me-2">
+            <!-- ADMIN / SUPER ADMIN Action Button -->
+            <a *ngIf="employee.role === 'ADMIN' || employee.role === 'SUPER_ADMIN' || employee.role === 'HOD'" routerLink="/admin" class="btn btn-warning btn-lg px-4 fw-bold shadow-sm me-2">
               <i class="bi bi-speedometer2 me-1"></i> Admin Panel
             </a>
 
