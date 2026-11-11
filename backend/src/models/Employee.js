@@ -46,6 +46,22 @@ const employeeSchema = new mongoose.Schema(
       required: true,
       enum: ['L1', 'L2', 'L3'],
     },
+    rawLevel: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    reportingManager: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    reportingManagerId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
     role: {
       type: String,
       enum: ['EMPLOYEE', 'ADMIN', 'SUPER_ADMIN', 'HOD'],

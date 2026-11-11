@@ -169,7 +169,44 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
 };
 
 /**
+ * Normalizes company job levels/grades:
+ * 0, 1, 2 -> L1
+ * 3, 4    -> L2
+ * 5, 6, 7 -> L3
+ */
+function normalizeLevel(levelVal) {
+  if (levelVal === null || levelVal === undefined) return 'L1';
+  const str = String(levelVal).trim().toUpperCase();
+  if (!str) return 'L1';
+
+  if (str === 'L1' || str === 'LEVEL 1' || str === 'LEVEL1') return 'L1';
+  if (str === 'L2' || str === 'LEVEL 2' || str === 'LEVEL2') return 'L2';
+  if (str === 'L3' || str === 'LEVEL 3' || str === 'LEVEL3') return 'L3';
+
+  const match = str.match(/\d+/);
+  if (match) {
+    const num = parseInt(match[0], 10);
+    if (num <= 2) return 'L1';
+    if (num <= 4) return 'L2';
+    return 'L3';
+  }
+
+  return 'L1';
+}
+
+function extractNumericLevel(levelVal) {
+  if (levelVal === null || levelVal === undefined) return 1;
+  const match = String(levelVal).match(/\d+/);
+  if (match) {
+    return parseInt(match[0], 10);
+  }
+  return 1;
+}
+
+/**
  * Parses an Excel (.xlsx) file buffer into an array of Employee user objects.
+ * Identifies Reporting Managers (levels 5, 6, 7 or persons listed as Reporting Manager)
+ * and assigns them role SUPER_ADMIN, while employees get role EMPLOYEE.
  */
 const parseEmployeeExcelDocument = async (fileBuffer) => {
   const workbook = new ExcelJS.Workbook();
@@ -180,7 +217,6 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
     throw new Error('Excel sheet is empty');
   }
 
-  const employees = [];
   let colMap = {};
 
   worksheet.eachRow((row, rowNumber) => {
@@ -201,58 +237,150 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
           colMap.department = cell.col;
         } else if (val.includes('designation') || val.includes('title')) {
           colMap.designation = cell.col;
-        } else if (val.includes('level') || val === 'lvl') {
+        } else if (val.includes('level') || val === 'lvl' || val === 'grade') {
           colMap.level = cell.col;
-        } else if (val.includes('mobile') || val.includes('phone')) {
+        } else if (val.includes('mobile') || val.includes('phone') || val === 'contact') {
           colMap.mobilePhone = cell.col;
-        } else if (val.includes('work email') || val.includes('email')) {
+        } else if (val.includes('work email') || val.includes('email') || val === 'mail') {
           colMap.email = cell.col;
+        } else if (
+          val.includes('reporting manager id') ||
+          val.includes('reporting manager no') ||
+          val.includes('reporting manager emp') ||
+          val.includes('manager id') ||
+          val.includes('manager no')
+        ) {
+          colMap.reportingManagerId = cell.col;
+        } else if (
+          val.includes('reporting manager') ||
+          val.includes('manager name') ||
+          val === 'manager' ||
+          val.includes('reporting to')
+        ) {
+          if (!colMap.reportingManager) {
+            colMap.reportingManager = cell.col;
+          } else if (!colMap.reportingManagerId) {
+            colMap.reportingManagerId = cell.col;
+          }
         }
       });
-      return;
     }
+  });
 
-    const getCellVal = (colNum) => {
-      if (!colNum) return '';
-      const cell = row.getCell(colNum);
-      if (!cell || cell.value === null || cell.value === undefined) return '';
-      if (typeof cell.value === 'object' && cell.value.result !== undefined) {
-        return String(cell.value.result).trim();
-      }
-      return String(cell.value).trim();
-    };
+  const getCellValFromRow = (row, colNum) => {
+    if (!colNum) return '';
+    const cell = row.getCell(colNum);
+    if (!cell || cell.value === null || cell.value === undefined) return '';
+    if (typeof cell.value === 'object' && cell.value.result !== undefined) {
+      return String(cell.value.result).trim();
+    }
+    return String(cell.value).trim();
+  };
 
-    const employeeId = getCellVal(colMap.employeeId).toUpperCase();
-    const name = getCellVal(colMap.name);
+  const rawRows = [];
+  const managerIdsSet = new Set();
+  const managerNamesSet = new Set();
+  const managerDeptMap = {};
+
+  worksheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+
+    const employeeId = getCellValFromRow(row, colMap.employeeId).toUpperCase();
+    const name = getCellValFromRow(row, colMap.name);
     if (!employeeId || !name) return;
 
-    let email = getCellVal(colMap.email).toLowerCase();
+    let email = getCellValFromRow(row, colMap.email).toLowerCase();
     if (!email) {
       email = `${employeeId.toLowerCase()}@examportal.com`;
     }
 
-    const rawDept = getCellVal(colMap.department);
+    const rawDept = getCellValFromRow(row, colMap.department);
     const department = normalizeDepartment(rawDept);
 
-    const rawLevel = getCellVal(colMap.level);
+    const rawLevel = getCellValFromRow(row, colMap.level);
     const level = normalizeLevel(rawLevel);
+    const numLevel = extractNumericLevel(rawLevel);
 
-    const designation = getCellVal(colMap.designation);
-    const mobilePhone = getCellVal(colMap.mobilePhone);
+    const designation = getCellValFromRow(row, colMap.designation);
+    const mobilePhone = getCellValFromRow(row, colMap.mobilePhone);
 
-    employees.push({
+    let reportingManager = getCellValFromRow(row, colMap.reportingManager);
+    let reportingManagerId = getCellValFromRow(row, colMap.reportingManagerId).toUpperCase();
+
+    // Auto-swap if columns were reversed in the Excel sheet
+    if (/^\d+$/.test(reportingManager) && /[a-zA-Z\s]{3,}/.test(reportingManagerId)) {
+      const tmp = reportingManager;
+      reportingManager = reportingManagerId;
+      reportingManagerId = tmp;
+    }
+
+    if (reportingManagerId) {
+      managerIdsSet.add(reportingManagerId);
+      if (department) managerDeptMap[reportingManagerId] = department;
+    }
+    if (reportingManager) {
+      managerNamesSet.add(reportingManager.toUpperCase());
+    }
+
+    rawRows.push({
       employeeId,
       name,
       email,
       department,
       level,
+      rawLevel: String(rawLevel || '').trim(),
+      numLevel,
       designation,
       mobilePhone,
-      role: 'EMPLOYEE',
+      reportingManager,
+      reportingManagerId,
     });
   });
 
-  return employees;
+  const finalEmployees = [];
+  const processedEmployeeIds = new Set();
+
+  for (const r of rawRows) {
+    // A person is a Reporting Manager (SUPER_ADMIN) if:
+    // 1) Their employeeId was referenced in reportingManagerId of other employees
+    // 2) OR their name was referenced in reportingManager of other employees
+    // 3) OR their level is 5, 6, 7+ (as specified: "mostly for reporting managers we have 5,6,7")
+    const isManager =
+      managerIdsSet.has(r.employeeId) ||
+      managerNamesSet.has(r.name.toUpperCase()) ||
+      r.numLevel >= 5;
+
+    r.role = isManager ? 'SUPER_ADMIN' : 'EMPLOYEE';
+    finalEmployees.push(r);
+    processedEmployeeIds.add(r.employeeId);
+  }
+
+  // Fallback: If a manager was referenced in reportingManagerId but did NOT have their own row in the excel,
+  // automatically create a SUPER_ADMIN account for them so they can log in
+  for (const mgrId of managerIdsSet) {
+    if (!processedEmployeeIds.has(mgrId) && mgrId.length >= 3) {
+      const sampleReportee = rawRows.find((r) => r.reportingManagerId === mgrId);
+      const mgrName = sampleReportee?.reportingManager || `Reporting Manager ${mgrId}`;
+      const mgrDept = managerDeptMap[mgrId] || sampleReportee?.department || 'I&C';
+
+      finalEmployees.push({
+        employeeId: mgrId,
+        name: mgrName,
+        email: `${mgrId.toLowerCase()}@examportal.com`,
+        department: mgrDept,
+        level: 'L3',
+        rawLevel: '6',
+        designation: 'Reporting Manager',
+        mobilePhone: '',
+        reportingManager: '',
+        reportingManagerId: '',
+        role: 'SUPER_ADMIN',
+      });
+      processedEmployeeIds.add(mgrId);
+    }
+  }
+
+  return finalEmployees;
 };
 
 function normalizeDepartment(deptStr) {
@@ -273,12 +401,4 @@ function normalizeDepartment(deptStr) {
   return 'I&C';
 }
 
-function normalizeLevel(levelStr) {
-  if (!levelStr) return 'L1';
-  const str = String(levelStr).trim().toUpperCase();
-  if (str.includes('L3') || str.includes('3')) return 'L3';
-  if (str.includes('L2') || str.includes('2')) return 'L2';
-  return 'L1';
-}
-
-module.exports = { parseExcelDocument, parseEmployeeExcelDocument };
+module.exports = { parseExcelDocument, parseEmployeeExcelDocument, normalizeLevel, normalizeDepartment };

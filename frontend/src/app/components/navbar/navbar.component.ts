@@ -54,8 +54,9 @@ import { AuthService, Employee } from '../../services/auth.service';
                 {{ currentEmployee.employeeId }} |
                 <span class="badge bg-primary ms-1">{{ currentEmployee.department }}</span>
                 <span class="badge bg-info text-dark ms-1" *ngIf="currentEmployee.level">{{ currentEmployee.level }}</span>
-                <span class="badge bg-warning text-dark ms-1" *ngIf="currentEmployee.role === 'SUPER_ADMIN' || currentEmployee.role === 'HOD'">HOD</span>
-                <span class="badge bg-danger text-white ms-1" *ngIf="currentEmployee.role === 'ADMIN'">ADMIN</span>
+                <span class="badge bg-warning text-dark ms-1" *ngIf="currentEmployee.role === 'SUPER_ADMIN'">SUPER ADMIN</span>
+                <span class="badge bg-warning text-dark ms-1" *ngIf="currentEmployee.role === 'HOD'">HOD</span>
+                <span class="badge bg-danger text-white ms-1" *ngIf="currentEmployee.role === 'ADMIN'">MASTER ADMIN</span>
               </small>
             </div>
             <button class="btn btn-outline-light btn-sm ms-2" (click)="logout()">

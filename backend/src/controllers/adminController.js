@@ -10,26 +10,67 @@ const {
   generateEmployeeExcelTemplate,
 } = require('../utils/templateGenerator');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 
-// Get all exam attempts across employees (scoped to department for HOD / Super Admin)
+// Helper to safely query employees by Mongo _id or Employee ID string
+const buildEmployeeIdQuery = (ids) => {
+  const rawIds = ids.map((id) => String(id).trim().toUpperCase());
+  const validObjectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
+  const orConditions = [{ employeeId: { $in: rawIds } }];
+  if (validObjectIds.length > 0) {
+    orConditions.push({ _id: { $in: validObjectIds } });
+  }
+  return { $or: orConditions, role: 'EMPLOYEE' };
+};
+
+// Helper to build reporting manager query conditions for Super Admin
+const buildManagerReporteeFilter = (user) => {
+  const managerId = (user?.employeeId || '').trim().toUpperCase();
+  const managerName = (user?.name || '').trim();
+  const orConditions = [];
+  if (managerId) orConditions.push({ reportingManagerId: managerId });
+  if (managerName) orConditions.push({ reportingManager: { $regex: new RegExp(`^${managerName}$`, 'i') } });
+  return orConditions;
+};
+
+// Get all exam attempts across employees (scoped to reporting manager reportees for Super Admin)
 const getAllAttempts = async (req, res) => {
   try {
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
-    const filter = isHod && req.user?.department ? { department: req.user.department } : {};
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    let filter = {};
+
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      let reporteeEmpIds = [];
+      if (orConditions.length > 0) {
+        const reportees = await Employee.find({ $or: orConditions }).select('employeeId');
+        reporteeEmpIds = reportees.map((e) => e.employeeId);
+      }
+
+      if (reporteeEmpIds.length > 0) {
+        filter.employeeId = { $in: reporteeEmpIds };
+      } else if (req.user?.department) {
+        filter.department = req.user.department;
+      }
+    }
+
     const attempts = await ExamAttempt.find(filter)
       .select('-answers')
       .sort({ completedAt: -1 });
     res.json(attempts);
   } catch (error) {
+    console.error('Error fetching attempts:', error);
     res.status(500).json({ message: 'Error fetching attempts' });
   }
 };
 
-// Get stats summary for Admin Dashboard (dynamically scoped to HOD department if applicable)
+// Get stats summary for Admin Dashboard (dynamically scoped to Reporting Manager / Super Admin)
 const getStats = async (req, res) => {
   try {
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
-    const hodDept = req.user?.department;
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    const userDept = req.user?.department || 'I&C';
+    const managerName = req.user?.name || '';
+    const managerId = req.user?.employeeId || '';
 
     const OFFICIAL_DEPARTMENTS = [
       'ENGINEERING',
@@ -45,18 +86,30 @@ const getStats = async (req, res) => {
     ];
 
     let departments = [];
-    if (isHod && hodDept) {
-      departments = [hodDept];
+    let empFilter = { role: 'EMPLOYEE' };
+    let qFilter = {};
+    let attemptFilter = {};
+
+    if (isSuperAdmin) {
+      departments = [userDept];
+      qFilter = { department: userDept };
+
+      const orConditions = buildManagerReporteeFilter(req.user);
+      if (orConditions.length > 0) {
+        empFilter.$or = orConditions;
+        const reportees = await Employee.find({ $or: orConditions }).select('employeeId');
+        const reporteeEmpIds = reportees.map((e) => e.employeeId);
+        attemptFilter = { employeeId: { $in: reporteeEmpIds } };
+      } else {
+        empFilter.department = userDept;
+        attemptFilter.department = userDept;
+      }
     } else {
       const empDepts = await Employee.distinct('department');
       const qDepts = await Question.distinct('department');
       const combined = [...new Set([...OFFICIAL_DEPARTMENTS, ...empDepts, ...qDepts])];
-      departments = combined.filter(d => OFFICIAL_DEPARTMENTS.includes(d)).sort();
+      departments = combined.filter((d) => OFFICIAL_DEPARTMENTS.includes(d)).sort();
     }
-
-    const empFilter = isHod && hodDept ? { role: 'EMPLOYEE', department: hodDept } : { role: 'EMPLOYEE' };
-    const qFilter = isHod && hodDept ? { department: hodDept } : {};
-    const attemptFilter = isHod && hodDept ? { department: hodDept } : {};
 
     const [totalEmployees, totalQuestions, totalAttempts] = await Promise.all([
       Employee.countDocuments(empFilter),
@@ -68,7 +121,9 @@ const getStats = async (req, res) => {
     const deptStats = await Promise.all(
       departments.map(async (dept) => {
         const questionCount = await Question.countDocuments({ department: dept });
-        const employeeCount = await Employee.countDocuments({ department: dept, role: 'EMPLOYEE' });
+        const employeeCount = isSuperAdmin
+          ? await Employee.countDocuments(empFilter)
+          : await Employee.countDocuments({ department: dept, role: 'EMPLOYEE' });
         const lastQ = await Question.findOne({ department: dept }).sort({ createdAt: -1 });
         return {
           department: dept,
@@ -91,10 +146,14 @@ const getStats = async (req, res) => {
       totalAttempts,
       deptStats,
       recentAttempts,
-      isHod,
-      hodDepartment: isHod ? hodDept : null,
+      isHod: isSuperAdmin,
+      isSuperAdmin,
+      managerName,
+      managerId,
+      hodDepartment: isSuperAdmin ? userDept : null,
     });
   } catch (error) {
+    console.error('Error fetching stats:', error);
     res.status(500).json({ message: 'Error fetching stats' });
   }
 };
@@ -159,7 +218,7 @@ const uploadQuestionsFile = async (req, res) => {
       });
     }
 
-    parsedQuestions.forEach(q => q.department = targetDepartment);
+    parsedQuestions.forEach((q) => (q.department = targetDepartment));
 
     if (mode === 'REPLACE') {
       await Question.deleteMany({ department: targetDepartment });
@@ -191,30 +250,48 @@ const getEmployees = async (req, res) => {
 // Create / Register New Employee User
 const createEmployee = async (req, res) => {
   try {
-    const { employeeId, name, email, password, department, level, role } = req.body;
+    const {
+      employeeId,
+      name,
+      email,
+      password,
+      department,
+      level,
+      rawLevel,
+      designation,
+      mobilePhone,
+      reportingManager,
+      reportingManagerId,
+      role,
+    } = req.body;
 
     if (!employeeId || !name || !email || !department || !level) {
       return res.status(400).json({ message: 'Employee ID, Name, Email, Department, and Level are required.' });
     }
 
     const existingEmp = await Employee.findOne({
-      $or: [{ employeeId: employeeId.toUpperCase() }, { email: email.toLowerCase() }]
+      $or: [{ employeeId: employeeId.toUpperCase() }, { email: email.toLowerCase() }],
     });
 
     if (existingEmp) {
       return res.status(400).json({ message: 'An employee with this ID or Email already exists.' });
     }
 
-    const empPassword = (password && password.trim().length > 0) ? password.trim() : employeeId.trim().toUpperCase();
+    const empPassword = password && password.trim().length > 0 ? password.trim() : employeeId.trim().toUpperCase();
     const hashedPassword = await bcrypt.hash(empPassword, 10);
 
     const newEmp = new Employee({
       employeeId: employeeId.toUpperCase(),
-      name,
-      email: email.toLowerCase(),
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
       password: hashedPassword,
       department,
       level,
+      rawLevel: rawLevel ? String(rawLevel).trim() : '',
+      designation: designation ? designation.trim() : '',
+      mobilePhone: mobilePhone ? mobilePhone.trim() : '',
+      reportingManager: reportingManager ? reportingManager.trim() : '',
+      reportingManagerId: reportingManagerId ? reportingManagerId.trim().toUpperCase() : '',
       role: role || 'EMPLOYEE',
     });
 
@@ -229,8 +306,10 @@ const createEmployee = async (req, res) => {
         email: newEmp.email,
         department: newEmp.department,
         level: newEmp.level,
+        reportingManager: newEmp.reportingManager,
+        reportingManagerId: newEmp.reportingManagerId,
         role: newEmp.role,
-      }
+      },
     });
   } catch (error) {
     console.error('Error creating employee:', error);
@@ -263,7 +342,19 @@ const deleteEmployee = async (req, res) => {
 const updateEmployee = async (req, res) => {
   try {
     const empId = req.params.id;
-    const { name, email, department, level, designation, mobilePhone, role, password } = req.body;
+    const {
+      name,
+      email,
+      department,
+      level,
+      rawLevel,
+      designation,
+      mobilePhone,
+      reportingManager,
+      reportingManagerId,
+      role,
+      password,
+    } = req.body;
 
     const emp = await Employee.findById(empId);
     if (!emp) {
@@ -285,8 +376,11 @@ const updateEmployee = async (req, res) => {
     if (name) emp.name = name.trim();
     if (department) emp.department = department.trim();
     if (level) emp.level = level;
+    if (rawLevel !== undefined) emp.rawLevel = rawLevel ? String(rawLevel).trim() : '';
     if (designation !== undefined) emp.designation = designation ? designation.trim() : '';
     if (mobilePhone !== undefined) emp.mobilePhone = mobilePhone ? mobilePhone.trim() : '';
+    if (reportingManager !== undefined) emp.reportingManager = reportingManager ? reportingManager.trim() : '';
+    if (reportingManagerId !== undefined) emp.reportingManagerId = reportingManagerId ? reportingManagerId.trim().toUpperCase() : '';
 
     // Guard Primary Admin 123456 from being demoted from ADMIN
     if (emp.employeeId === '123456' && role && role !== 'ADMIN') {
@@ -294,7 +388,7 @@ const updateEmployee = async (req, res) => {
     }
     if (role) emp.role = role;
 
-    // Optional password reset
+    // Reset password if provided
     if (password && password.trim().length > 0) {
       emp.password = await bcrypt.hash(password.trim(), 10);
     }
@@ -311,6 +405,8 @@ const updateEmployee = async (req, res) => {
         email: emp.email,
         department: emp.department,
         level: emp.level,
+        reportingManager: emp.reportingManager,
+        reportingManagerId: emp.reportingManagerId,
         role: emp.role,
         designation: emp.designation,
         mobilePhone: emp.mobilePhone,
@@ -365,14 +461,23 @@ const uploadEmployeeExcel = async (req, res) => {
 
     let createdCount = 0;
     let updatedCount = 0;
+    let managersCount = 0;
 
     for (const empData of parsedEmployees) {
+      if (empData.role === 'SUPER_ADMIN') {
+        managersCount++;
+      }
+
       const existing = await Employee.findOne({ employeeId: empData.employeeId });
       if (existing) {
         existing.name = empData.name || existing.name;
         existing.email = empData.email || existing.email;
         existing.department = empData.department || existing.department;
         existing.level = empData.level || existing.level;
+        existing.rawLevel = empData.rawLevel || existing.rawLevel;
+        existing.role = empData.role || existing.role;
+        if (empData.reportingManager !== undefined) existing.reportingManager = empData.reportingManager;
+        if (empData.reportingManagerId !== undefined) existing.reportingManagerId = empData.reportingManagerId;
         if (empData.designation) existing.designation = empData.designation;
         if (empData.mobilePhone) existing.mobilePhone = empData.mobilePhone;
         await existing.save();
@@ -389,9 +494,10 @@ const uploadEmployeeExcel = async (req, res) => {
     }
 
     res.json({
-      message: `Successfully processed ${parsedEmployees.length} employee records (${createdCount} new registered, ${updatedCount} updated)! Initial password set to each employee's Employee ID.`,
+      message: `Successfully processed ${parsedEmployees.length} records (${createdCount} new registered, ${updatedCount} updated, ${managersCount} designated as Super Admin / Reporting Managers)! Initial password is set to Employee Number.`,
       createdCount,
       updatedCount,
+      managersCount,
       totalCount: parsedEmployees.length,
     });
   } catch (error) {
@@ -400,27 +506,38 @@ const uploadEmployeeExcel = async (req, res) => {
   }
 };
 
-// Get Exam Access Directory for Admin (scoped to HOD department if applicable)
+// Get Exam Access Directory for Admin (scoped to Reporting Manager reportees for Super Admin)
 const getExamAccessList = async (req, res) => {
   try {
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
     const { department, status, search } = req.query;
-    let query = { role: 'EMPLOYEE' };
+    let baseConditions = [{ role: 'EMPLOYEE' }];
 
-    if (isHod && req.user?.department) {
-      query.department = req.user.department;
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      if (orConditions.length > 0) {
+        baseConditions.push({ $or: orConditions });
+      } else if (req.user?.department) {
+        baseConditions.push({ department: req.user.department });
+      }
     } else if (department && department.trim()) {
-      query.department = department.trim();
+      baseConditions.push({ department: department.trim() });
     }
 
     if (search && search.trim()) {
       const term = search.trim();
-      query.$or = [
-        { employeeId: { $regex: term, $options: 'i' } },
-        { name: { $regex: term, $options: 'i' } },
-        { email: { $regex: term, $options: 'i' } },
-      ];
+      baseConditions.push({
+        $or: [
+          { employeeId: { $regex: term, $options: 'i' } },
+          { name: { $regex: term, $options: 'i' } },
+          { email: { $regex: term, $options: 'i' } },
+          { reportingManager: { $regex: term, $options: 'i' } },
+          { reportingManagerId: { $regex: term, $options: 'i' } },
+        ],
+      });
     }
+
+    const query = baseConditions.length === 1 ? baseConditions[0] : { $and: baseConditions };
 
     const employees = await Employee.find(query)
       .select('-password')
@@ -462,47 +579,24 @@ const getExamAccessList = async (req, res) => {
         email: emp.email,
         department: emp.department,
         level: emp.level,
-        role: emp.role,
+        rawLevel: emp.rawLevel || '',
         designation: emp.designation,
+        mobilePhone: emp.mobilePhone,
+        reportingManager: emp.reportingManager || '',
+        reportingManagerId: emp.reportingManagerId || '',
+        role: emp.role,
         examAccess: {
-          isLinkActive: !!access.isLinkActive,
-          accessCode: access.accessCode || null,
-          attemptsAllowed: access.attemptsAllowed || 0,
-          attemptsUsed: access.attemptsUsed || 0,
-          status: access.status || 'NOT_ASSIGNED',
+          ...access,
           computedStatus,
-          linkGeneratedAt: access.linkGeneratedAt || null,
-          lastAttemptAt: access.lastAttemptAt || null,
-          adminRemark: access.adminRemark || '',
-          reattemptReason: access.reattemptReason || '',
-          lastReattemptGrantedAt: access.lastReattemptGrantedAt || null,
         },
       };
     });
 
-    let results = formatted;
-    if (status && status !== 'ALL') {
-      results = results.filter((r) => r.examAccess.computedStatus === status);
-    }
-
-    res.json(results);
+    res.json(formatted);
   } catch (error) {
     console.error('Error fetching exam access list:', error);
     res.status(500).json({ message: 'Error fetching exam access roster' });
   }
-};
-
-const mongoose = require('mongoose');
-
-// Helper to safely query employees by Mongo _id or Employee ID string
-const buildEmployeeIdQuery = (ids) => {
-  const rawIds = ids.map((id) => String(id).trim().toUpperCase());
-  const validObjectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
-  const orConditions = [{ employeeId: { $in: rawIds } }];
-  if (validObjectIds.length > 0) {
-    orConditions.push({ _id: { $in: validObjectIds } });
-  }
-  return { $or: orConditions, role: 'EMPLOYEE' };
 };
 
 // Enable Exam Link & Grant 1 Attempt for Selected Employees
@@ -514,16 +608,24 @@ const enableExamLinks = async (req, res) => {
     }
 
     const crypto = require('crypto');
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
     let query = buildEmployeeIdQuery(employeeIds);
-    if (isHod && req.user?.department) {
-      query.department = req.user.department;
+
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      if (orConditions.length > 0) {
+        query = {
+          $and: [query, { $or: orConditions }],
+        };
+      } else if (req.user?.department) {
+        query.department = req.user.department;
+      }
     }
 
     const employees = await Employee.find(query);
 
     if (employees.length === 0) {
-      return res.status(404).json({ message: 'No matching employee accounts found in your department.' });
+      return res.status(404).json({ message: 'No matching employee accounts found under your management.' });
     }
 
     let updatedCount = 0;
@@ -541,7 +643,7 @@ const enableExamLinks = async (req, res) => {
       emp.examAccess.status = 'LINK_ACTIVE';
       emp.examAccess.linkGeneratedAt = new Date();
       emp.examAccess.accessCode = crypto.randomBytes(4).toString('hex').toUpperCase();
-      emp.examAccess.adminRemark = remark || 'Exam link enabled by Admin (1 attempt)';
+      emp.examAccess.adminRemark = remark || 'Exam link enabled by Manager (1 attempt)';
       await emp.save();
       updatedCount++;
     }
@@ -571,16 +673,24 @@ const grantReattempt = async (req, res) => {
       return res.status(400).json({ message: 'Please specify an employee to grant re-attempt permission.' });
     }
 
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
     let query = buildEmployeeIdQuery(targetIds);
-    if (isHod && req.user?.department) {
-      query.department = req.user.department;
+
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      if (orConditions.length > 0) {
+        query = {
+          $and: [query, { $or: orConditions }],
+        };
+      } else if (req.user?.department) {
+        query.department = req.user.department;
+      }
     }
 
     const employees = await Employee.find(query);
 
     if (employees.length === 0) {
-      return res.status(404).json({ message: 'No matching employee accounts found in your department.' });
+      return res.status(404).json({ message: 'No matching employee accounts found under your management.' });
     }
 
     let updatedCount = 0;
@@ -621,10 +731,18 @@ const revokeExamLink = async (req, res) => {
       return res.status(400).json({ message: 'Please specify an employee to revoke access.' });
     }
 
-    const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
     let query = buildEmployeeIdQuery(targetIds);
-    if (isHod && req.user?.department) {
-      query.department = req.user.department;
+
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      if (orConditions.length > 0) {
+        query = {
+          $and: [query, { $or: orConditions }],
+        };
+      } else if (req.user?.department) {
+        query.department = req.user.department;
+      }
     }
 
     const employees = await Employee.find(query);
@@ -636,7 +754,7 @@ const revokeExamLink = async (req, res) => {
       }
       emp.examAccess.isLinkActive = false;
       emp.examAccess.status = 'LOCKED';
-      emp.examAccess.adminRemark = 'Exam access revoked / locked by Admin';
+      emp.examAccess.adminRemark = 'Exam access revoked / locked by Manager';
       await emp.save();
       revokedCount++;
     }
@@ -669,4 +787,3 @@ module.exports = {
   grantReattempt,
   revokeExamLink,
 };
-           

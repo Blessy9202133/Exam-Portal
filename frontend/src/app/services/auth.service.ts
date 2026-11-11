@@ -12,15 +12,23 @@ export interface ExamAccessInfo {
   linkGeneratedAt?: string;
   lastAttemptAt?: string;
   adminRemark?: string;
+  reattemptReason?: string;
+  lastReattemptGrantedAt?: string;
 }
 
 export interface Employee {
   id: string;
+  _id?: string;
   employeeId: string;
   name: string;
   email: string;
   department: string;
   level: string;
+  rawLevel?: string;
+  designation?: string;
+  mobilePhone?: string;
+  reportingManager?: string;
+  reportingManagerId?: string;
   role: 'EMPLOYEE' | 'ADMIN' | 'SUPER_ADMIN' | 'HOD';
   examAccess?: ExamAccessInfo;
 }

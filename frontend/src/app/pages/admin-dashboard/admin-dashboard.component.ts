@@ -18,13 +18,13 @@ import { AuthService } from '../../services/auth.service';
             <h4 class="fw-bold text-dark mb-0">
               <i class="bi bi-speedometer2 me-2 text-primary" *ngIf="isFullAdmin"></i>
               <i class="bi bi-shield-shaded me-2 text-primary" *ngIf="isSuperAdminOrHod"></i>
-              {{ isSuperAdminOrHod ? (hodDepartment + ' Department HOD Portal') : 'Admin Control Center' }}
+              {{ isSuperAdminOrHod ? ((stats?.managerName ? stats.managerName + ' — ' : '') + (hodDepartment ? hodDepartment + ' ' : '') + 'Reporting Manager Portal') : 'Admin Control Center' }}
             </h4>
-            <span class="badge bg-warning text-dark px-2.5 py-1" *ngIf="isSuperAdminOrHod">HOD ACCESS</span>
+            <span class="badge bg-warning text-dark px-2.5 py-1" *ngIf="isSuperAdminOrHod">SUPER ADMIN</span>
             <span class="badge bg-primary px-2.5 py-1" *ngIf="isFullAdmin">MASTER ADMIN</span>
           </div>
           <p class="text-muted small mb-0" *ngIf="isFullAdmin">Manage department templates, employee registration, and assessment results.</p>
-          <p class="text-muted small mb-0" *ngIf="isSuperAdminOrHod">Manage {{ hodDepartment }} department question bank, employee exam link authorization, and re-attempt permissions.</p>
+          <p class="text-muted small mb-0" *ngIf="isSuperAdminOrHod">Manage {{ hodDepartment }} question bank, team exam authorizations, and employee assessment results.</p>
         </div>
         <button class="btn btn-outline-secondary btn-sm rounded-3 shadow-xs" (click)="refreshDashboardData()">
           <i class="bi bi-arrow-clockwise me-1"></i> Refresh Data
@@ -38,7 +38,7 @@ import { AuthService } from '../../services/auth.service';
             <div class="d-flex justify-content-between align-items-center">
               <div>
                 <small class="text-white-50 text-uppercase fw-bold fs-7">
-                  {{ isSuperAdminOrHod ? (hodDepartment + ' Employees') : 'Registered Employees' }}
+                  {{ isSuperAdminOrHod ? 'Reporting Team Members' : 'Registered Employees' }}
                 </small>
                 <h3 class="fw-bold mt-1 mb-0 font-monospace">
                   <span *ngIf="isDataLoading" class="spinner-border spinner-border-sm me-2"></span>
@@ -71,7 +71,9 @@ import { AuthService } from '../../services/auth.service';
           <div class="card border-0 shadow-xs rounded-4 p-3 bg-success text-white">
             <div class="d-flex justify-content-between align-items-center">
               <div>
-                <small class="text-white-50 text-uppercase fw-bold fs-7">Exams Completed</small>
+                <small class="text-white-50 text-uppercase fw-bold fs-7">
+                  {{ isSuperAdminOrHod ? 'Team Exams Completed' : 'Exams Completed' }}
+                </small>
                 <h3 class="fw-bold mt-1 mb-0 font-monospace">
                   <span *ngIf="isDataLoading" class="spinner-border spinner-border-sm me-2"></span>
                   {{ stats?.totalAttempts || 0 }}
@@ -103,7 +105,7 @@ import { AuthService } from '../../services/auth.service';
         </li>
         <li class="nav-item">
           <button class="nav-link fw-semibold px-3 py-2" [class.active]="activeTab === 'attempts'" (click)="activeTab = 'attempts'">
-            <i class="bi bi-journal-check me-1"></i> Exam Results Roster
+            <i class="bi bi-journal-check me-1"></i> Exam Results
           </button>
         </li>
       </ul>
@@ -311,9 +313,10 @@ import { AuthService } from '../../services/auth.service';
               </select>
 
               <!-- Role Filter -->
-              <select class="form-select form-select-sm" [(ngModel)]="userRoleFilter" (change)="userCurrentPage = 1" style="width: 140px;">
+              <select class="form-select form-select-sm" [(ngModel)]="userRoleFilter" (change)="userCurrentPage = 1" style="width: 150px;">
                 <option value="">All Roles</option>
                 <option value="EMPLOYEE">EMPLOYEE</option>
+                <option value="SUPER_ADMIN">SUPER ADMIN</option>
                 <option value="ADMIN">ADMIN</option>
               </select>
             </div>
@@ -341,6 +344,7 @@ import { AuthService } from '../../services/auth.service';
                     <th class="py-3">Contact (Email / Mobile)</th>
                     <th class="py-3">Department</th>
                     <th class="py-3">Level</th>
+                    <th class="py-3">Reporting Manager</th>
                     <th class="py-3">Role</th>
                     <th class="pe-4 py-3 text-end" style="min-width: 160px;">Actions</th>
                   </tr>
@@ -375,8 +379,13 @@ import { AuthService } from '../../services/auth.service';
                       </span>
                     </td>
                     <td>
-                      <span class="badge px-2.5 py-1.5 fw-bold" [ngClass]="emp.role === 'ADMIN' ? 'bg-danger text-white' : 'bg-secondary-subtle text-secondary'">
-                        {{ emp.role }}
+                      <div class="fw-semibold text-dark" *ngIf="emp.reportingManager">{{ emp.reportingManager }}</div>
+                      <small class="text-muted font-monospace" *ngIf="emp.reportingManagerId">ID: {{ emp.reportingManagerId }}</small>
+                      <span class="text-muted fst-italic" *ngIf="!emp.reportingManager && !emp.reportingManagerId">—</span>
+                    </td>
+                    <td>
+                      <span class="badge px-2.5 py-1.5 fw-bold" [ngClass]="emp.role === 'ADMIN' ? 'bg-danger text-white' : (emp.role === 'SUPER_ADMIN' ? 'bg-warning text-dark' : 'bg-secondary-subtle text-secondary')">
+                        {{ emp.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : emp.role }}
                       </span>
                     </td>
                     <td class="pe-4 text-end">
@@ -409,7 +418,7 @@ import { AuthService } from '../../services/auth.service';
                   </tr>
 
                   <tr *ngIf="filteredEmployees.length === 0">
-                    <td colspan="7" class="text-center py-5 text-muted">
+                    <td colspan="8" class="text-center py-5 text-muted">
                       <i class="bi bi-people display-4 d-block mb-2 text-secondary opacity-50"></i>
                       <h6 class="fw-bold text-dark">No User Accounts Found</h6>
                       <p class="small mb-0">No users matched your search filters. Try clearing your filters or register a new user.</p>
@@ -570,7 +579,7 @@ import { AuthService } from '../../services/auth.service';
                 <option *ngFor="let d of stats?.deptStats" [value]="d.department">{{ d.department }}</option>
               </select>
               <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1.5 fw-bold" *ngIf="isSuperAdminOrHod">
-                <i class="bi bi-building me-1"></i>{{ hodDepartment }} Department
+                <i class="bi bi-people-fill me-1"></i>{{ hodDepartment ? hodDepartment + ' • ' : '' }}My Reporting Team ({{ filteredExamAccessList.length }})
               </span>
 
               <select class="form-select form-select-sm" [(ngModel)]="examAccessStatusFilter" style="width: 170px;">
@@ -627,6 +636,9 @@ import { AuthService } from '../../services/auth.service';
                     <td>
                       <div class="fw-bold fs-6 text-dark">{{ emp.name }}</div>
                       <small class="text-muted fs-7">{{ emp.designation || emp.email }}</small>
+                      <div class="text-muted" style="font-size: 0.72rem;" *ngIf="isFullAdmin && (emp.reportingManager || emp.reportingManagerId)">
+                        <i class="bi bi-person-badge text-secondary me-0.5"></i> Mgr: {{ emp.reportingManager || emp.reportingManagerId }}
+                      </div>
                     </td>
                     <td>
                       <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ emp.department }}</span>
@@ -707,10 +719,13 @@ import { AuthService } from '../../services/auth.service';
         </div>
       </div>
 
-      <!-- TAB 3: Exam Results Roster -->
+      <!-- TAB 4: Exam Results -->
       <div *ngIf="activeTab === 'attempts'" class="card border-0 shadow-xs rounded-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-          <h6 class="fw-bold mb-0 text-dark">Employee Exam Attempt Results Roster ({{ allAttempts.length }})</h6>
+          <h6 class="fw-bold mb-0 text-dark">
+            <i class="bi bi-journal-check me-2 text-primary"></i>
+            {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ allAttempts.length }})
+          </h6>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
@@ -825,8 +840,11 @@ import { AuthService } from '../../services/auth.service';
             </div>
 
             <div class="p-3 bg-light rounded-3 mb-3 border">
-              <small class="fw-bold text-dark d-block mb-1">Supported Excel Format:</small>
-              <code class="d-block small text-muted"># | Employee Number | Display Name | Department | Designation | Level | Mobile Phone | Work Email</code>
+              <small class="fw-bold text-dark d-block mb-1">Supported Excel Format (9 Columns):</small>
+              <code class="d-block small text-muted">Employee Number | Display Name | Department | Designation | Level | Mobile Phone | Work Email | Reporting Manager | Reporting Manager ID</code>
+              <small class="d-block text-secondary mt-1" style="font-size: 0.75rem;">
+                Levels: 0, 1, 2 = <strong>L1</strong> &bull; 3, 4 = <strong>L2</strong> &bull; 5, 6, 7 = <strong>L3 (Reporting Manager / Super Admin)</strong>
+              </small>
             </div>
 
             <div class="mb-3">
@@ -917,10 +935,20 @@ import { AuthService } from '../../services/auth.service';
                 </div>
 
                 <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1 text-dark">Reporting Manager</label>
+                  <input type="text" class="form-control form-control-sm" [(ngModel)]="editingEmployee.reportingManager" name="editManager" placeholder="Manager Name" autocomplete="off" />
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1 text-dark">Reporting Manager ID</label>
+                  <input type="text" class="form-control form-control-sm text-uppercase font-monospace" [(ngModel)]="editingEmployee.reportingManagerId" name="editManagerId" placeholder="Manager Employee Number" autocomplete="off" />
+                </div>
+
+                <div class="col-md-6">
                   <label class="form-label fw-semibold small mb-1 text-dark">System Role</label>
                   <select class="form-select form-select-sm" [(ngModel)]="editingEmployee.role" name="editRole" required>
                     <option value="EMPLOYEE">EMPLOYEE</option>
-                    <option value="SUPER_ADMIN">SUPER ADMIN (Department HOD)</option>
+                    <option value="SUPER_ADMIN">SUPER ADMIN (Reporting Manager)</option>
                     <option value="ADMIN">ADMIN (Master Administrator)</option>
                   </select>
                 </div>
@@ -1011,10 +1039,20 @@ import { AuthService } from '../../services/auth.service';
                 </div>
 
                 <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1 text-dark">Reporting Manager</label>
+                  <input type="text" class="form-control form-control-sm" [(ngModel)]="newEmployee.reportingManager" name="regManager" placeholder="Manager Name" autocomplete="off" />
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1 text-dark">Reporting Manager ID</label>
+                  <input type="text" class="form-control form-control-sm text-uppercase font-monospace" [(ngModel)]="newEmployee.reportingManagerId" name="regManagerId" placeholder="Manager Employee Number" autocomplete="off" />
+                </div>
+
+                <div class="col-md-6">
                   <label class="form-label fw-semibold small mb-1 text-dark">System Role</label>
                   <select class="form-select form-select-sm" [(ngModel)]="newEmployee.role" name="regRole" required>
                     <option value="EMPLOYEE">EMPLOYEE</option>
-                    <option value="SUPER_ADMIN">SUPER ADMIN (Department HOD)</option>
+                    <option value="SUPER_ADMIN">SUPER ADMIN (Reporting Manager)</option>
                     <option value="ADMIN">ADMIN (Master Administrator)</option>
                   </select>
                 </div>
@@ -1247,7 +1285,9 @@ export class AdminDashboardComponent implements OnInit {
         (e.email && e.email.toLowerCase().includes(term)) ||
         (e.department && e.department.toLowerCase().includes(term)) ||
         (e.designation && e.designation.toLowerCase().includes(term)) ||
-        (e.mobilePhone && e.mobilePhone.toLowerCase().includes(term));
+        (e.mobilePhone && e.mobilePhone.toLowerCase().includes(term)) ||
+        (e.reportingManager && e.reportingManager.toLowerCase().includes(term)) ||
+        (e.reportingManagerId && e.reportingManagerId.toLowerCase().includes(term));
       const matchesDept = !this.userDeptFilter || e.department === this.userDeptFilter;
       const matchesLevel = !this.userLevelFilter || e.level === this.userLevelFilter;
       const matchesRole = !this.userRoleFilter || e.role === this.userRoleFilter;
@@ -1325,6 +1365,8 @@ export class AdminDashboardComponent implements OnInit {
     department: 'I&C',
     level: 'L1',
     mobilePhone: '',
+    reportingManager: '',
+    reportingManagerId: '',
     role: 'EMPLOYEE',
     password: '',
   };
@@ -1412,6 +1454,8 @@ export class AdminDashboardComponent implements OnInit {
       department: 'I&C',
       level: 'L1',
       mobilePhone: '',
+      reportingManager: '',
+      reportingManagerId: '',
       role: 'EMPLOYEE',
       password: '',
     };
@@ -1447,6 +1491,8 @@ export class AdminDashboardComponent implements OnInit {
           department: 'I&C',
           level: 'L1',
           mobilePhone: '',
+          reportingManager: '',
+          reportingManagerId: '',
           role: 'EMPLOYEE',
           password: '',
         };
@@ -1475,6 +1521,8 @@ export class AdminDashboardComponent implements OnInit {
       level: emp.level || 'L1',
       designation: emp.designation || '',
       mobilePhone: emp.mobilePhone || '',
+      reportingManager: emp.reportingManager || '',
+      reportingManagerId: emp.reportingManagerId || '',
       role: emp.role || 'EMPLOYEE',
       newPassword: '',
     };
@@ -1500,6 +1548,8 @@ export class AdminDashboardComponent implements OnInit {
       level: this.editingEmployee.level,
       designation: this.editingEmployee.designation,
       mobilePhone: this.editingEmployee.mobilePhone,
+      reportingManager: this.editingEmployee.reportingManager,
+      reportingManagerId: this.editingEmployee.reportingManagerId,
       role: this.editingEmployee.role,
     };
     if (this.editingEmployee.newPassword && this.editingEmployee.newPassword.trim()) {
