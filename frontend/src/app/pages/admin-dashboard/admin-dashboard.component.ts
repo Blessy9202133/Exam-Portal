@@ -843,7 +843,7 @@ import { AuthService } from '../../services/auth.service';
               <small class="fw-bold text-dark d-block mb-1">Supported Excel Format (9 Columns):</small>
               <code class="d-block small text-muted">Employee Number | Display Name | Department | Designation | Level | Mobile Phone | Work Email | Reporting Manager | Reporting Manager ID</code>
               <small class="d-block text-secondary mt-1" style="font-size: 0.75rem;">
-                Levels: 0, 1, 2 = <strong>L1</strong> &bull; 3, 4 = <strong>L2</strong> &bull; 5, 6, 7 = <strong>L3 (Reporting Manager / Super Admin)</strong>
+                Assessment Levels: 0, 1, 2 = <strong>L1</strong> &bull; 3, 4 = <strong>L2</strong> &bull; 5, 6, 7+ = <strong>L3</strong> &bull; Reporting Managers are designated as <strong>Super Admin</strong>
               </small>
             </div>
 

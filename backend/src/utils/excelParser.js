@@ -169,10 +169,10 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
 };
 
 /**
- * Normalizes company job levels/grades:
+ * Normalizes company job levels/grades for test question difficulty:
  * 0, 1, 2 -> L1
  * 3, 4    -> L2
- * 5, 6, 7 -> L3
+ * 5, 6, 7+ -> L3
  */
 function normalizeLevel(levelVal) {
   if (levelVal === null || levelVal === undefined) return 'L1';
@@ -205,8 +205,9 @@ function extractNumericLevel(levelVal) {
 
 /**
  * Parses an Excel (.xlsx) file buffer into an array of Employee user objects.
- * Identifies Reporting Managers (levels 5, 6, 7 or persons listed as Reporting Manager)
- * and assigns them role SUPER_ADMIN, while employees get role EMPLOYEE.
+ * Identifies Reporting Managers (employees who are referenced as a Reporting Manager by other employees)
+ * and assigns them role SUPER_ADMIN, while all other employees get role EMPLOYEE.
+ * Level is NOT used to determine Super Admin.
  */
 const parseEmployeeExcelDocument = async (fileBuffer) => {
   const workbook = new ExcelJS.Workbook();
@@ -341,14 +342,13 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
   const processedEmployeeIds = new Set();
 
   for (const r of rawRows) {
-    // A person is a Reporting Manager (SUPER_ADMIN) if:
+    // A person is a Reporting Manager (SUPER_ADMIN) strictly if they are referenced as a Reporting Manager:
     // 1) Their employeeId was referenced in reportingManagerId of other employees
     // 2) OR their name was referenced in reportingManager of other employees
-    // 3) OR their level is 5, 6, 7+ (as specified: "mostly for reporting managers we have 5,6,7")
+    // Levels (0,1,2->L1; 3,4->L2; 5,6,7+->L3) are strictly for assessment question grading, NOT for assigning Super Admin.
     const isManager =
       managerIdsSet.has(r.employeeId) ||
-      managerNamesSet.has(r.name.toUpperCase()) ||
-      r.numLevel >= 5;
+      managerNamesSet.has(r.name.toUpperCase());
 
     r.role = isManager ? 'SUPER_ADMIN' : 'EMPLOYEE';
     finalEmployees.push(r);

@@ -464,7 +464,20 @@ const uploadEmployeeExcel = async (req, res) => {
     let managersCount = 0;
 
     for (const empData of parsedEmployees) {
-      if (empData.role === 'SUPER_ADMIN') {
+      let assignedRole = empData.role;
+      if (assignedRole !== 'SUPER_ADMIN') {
+        const hasReporteesInDb = await Employee.exists({
+          $or: [
+            { reportingManagerId: empData.employeeId },
+            { reportingManager: empData.name }
+          ]
+        });
+        if (hasReporteesInDb) {
+          assignedRole = 'SUPER_ADMIN';
+        }
+      }
+
+      if (assignedRole === 'SUPER_ADMIN') {
         managersCount++;
       }
 
@@ -475,7 +488,11 @@ const uploadEmployeeExcel = async (req, res) => {
         existing.department = empData.department || existing.department;
         existing.level = empData.level || existing.level;
         existing.rawLevel = empData.rawLevel || existing.rawLevel;
-        existing.role = empData.role || existing.role;
+        if (existing.employeeId === '123456') {
+          // Guard Master Admin from role modification
+        } else {
+          existing.role = assignedRole || existing.role;
+        }
         if (empData.reportingManager !== undefined) existing.reportingManager = empData.reportingManager;
         if (empData.reportingManagerId !== undefined) existing.reportingManagerId = empData.reportingManagerId;
         if (empData.designation) existing.designation = empData.designation;
@@ -486,6 +503,7 @@ const uploadEmployeeExcel = async (req, res) => {
         const passwordHash = await bcrypt.hash(empData.employeeId, 10);
         const newEmp = new Employee({
           ...empData,
+          role: assignedRole,
           password: passwordHash,
         });
         await newEmp.save();
