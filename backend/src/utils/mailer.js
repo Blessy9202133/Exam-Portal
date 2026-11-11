@@ -1,38 +1,82 @@
 const nodemailer = require('nodemailer');
 
-/**
- * Creates dynamic email transporter based on environment variables
- */
-function getTransporter() {
-  const host = process.env.SMTP_HOST;
-  const port = parseInt(process.env.SMTP_PORT || '587', 10);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+const EMAIL_USER = process.env.EMAIL_USERNAME || process.env.SMTP_USER || 'itgpuri@hbl.in';
+const EMAIL_PASS = process.env.EMAIL_PASSWORD || process.env.SMTP_PASS || 'Strong#2026';
+const SMTP_HOST = process.env.SMTP_HOST || 'smtp.hbl.in';
+const SMTP_PORT = parseInt(process.env.SMTP_PORT || '587', 10);
+const FROM_EMAIL = process.env.FROM_EMAIL || `"HBL Assessment Portal" <${EMAIL_USER}>`;
 
-  if (host && user && pass) {
-    return nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-      tls: {
-        rejectUnauthorized: false,
-      },
-    });
-  }
-
-  // Development fallback transporter (logs preview)
-  return null;
+// Nodemailer Transporter instance
+let transporter = null;
+try {
+  transporter = nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: SMTP_PORT,
+    secure: SMTP_PORT === 465,
+    auth: {
+      user: EMAIL_USER,
+      pass: EMAIL_PASS,
+    },
+    tls: {
+      rejectUnauthorized: false,
+    },
+    connectionTimeout: 10000,
+  });
+  console.log(`[Email Service] Initialized SMTP Transporter -> ${SMTP_HOST}:${SMTP_PORT} (${EMAIL_USER})`);
+} catch (err) {
+  console.error('[Email Service] Failed to initialize SMTP transporter:', err.message);
 }
 
+// In-Memory Background Email Queue Service (Matching WFMS 1:1)
+const emailQueue = [];
+let isProcessingQueue = false;
+
+const processEmailQueue = async () => {
+  if (isProcessingQueue || emailQueue.length === 0) return;
+  isProcessingQueue = true;
+
+  while (emailQueue.length > 0) {
+    const job = emailQueue.shift();
+    let success = false;
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (!success && attempts < maxAttempts) {
+      attempts++;
+      try {
+        if (!transporter) {
+          throw new Error('SMTP transporter is not initialized');
+        }
+        await transporter.sendMail(job.mailOptions);
+        console.log(`[Email Queue Worker] 📧 Email successfully dispatched to ${job.mailOptions.to} (Attempt ${attempts})`);
+        success = true;
+      } catch (err) {
+        console.warn(`[Email Queue Worker] ⚠️ Attempt ${attempts}/${maxAttempts} failed for ${job.mailOptions.to}: ${err.message}`);
+        if (attempts < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 2000 * attempts));
+        } else {
+          console.error(`[Email Queue Worker] ❌ Email delivery failed permanently for ${job.mailOptions.to}. Fallback Link: ${job.fallbackLink || 'N/A'}`);
+        }
+      }
+    }
+  }
+
+  isProcessingQueue = false;
+};
+
+// Enqueue email job into background queue service
+const enqueueEmail = (mailOptions, fallbackLink = null) => {
+  emailQueue.push({ mailOptions, fallbackLink });
+  console.log(`[Email Queue Service] 📥 Job enqueued for ${mailOptions.to}. Current queue size: ${emailQueue.length}`);
+  setImmediate(processEmailQueue);
+};
+
 /**
- * Sends a password reset email
+ * Sends a password reset email via the Background Email Queue Service
  */
 async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) {
   const appOrigin = origin || process.env.APP_URL || 'http://localhost:4200';
   const resetLink = `${appOrigin}/login?token=${encodeURIComponent(resetToken)}`;
-  const from = process.env.FROM_EMAIL || '"HBL Assessment Portal" <no-reply@hbl.in>';
 
   const subject = 'Password Reset Request - HBL Assessment Portal';
   const html = `
@@ -80,26 +124,22 @@ async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) 
     </html>
   `;
 
-  const transporter = getTransporter();
+  const mailOptions = {
+    from: FROM_EMAIL,
+    to,
+    subject,
+    html,
+  };
 
-  if (transporter) {
-    const info = await transporter.sendMail({
-      from,
-      to,
-      subject,
-      html,
-    });
-    console.log(`📧 [EMAIL SENT] Password reset email delivered to ${to} (MessageId: ${info.messageId})`);
-    return { success: true, messageId: info.messageId, resetLink };
-  } else {
-    console.log(`\n=============================================================`);
-    console.log(`📧 [DEV EMAIL SIMULATOR] Password Reset Requested for ${to}`);
-    console.log(`👉 Reset Link: ${resetLink}`);
-    console.log(`👉 Reset Code: ${resetToken}`);
-    console.log(`💡 (To send live emails, configure SMTP_HOST/USER/PASS in backend/.env)`);
-    console.log(`=============================================================\n`);
-    return { success: true, simulated: true, resetLink, resetToken };
-  }
+  enqueueEmail(mailOptions, resetLink);
+
+  console.log(`\n=============================================================`);
+  console.log(`📧 [PASSWORD RESET ENQUEUED] For ${to} (${employeeName})`);
+  console.log(`👉 Reset Link: ${resetLink}`);
+  console.log(`👉 Reset Token: ${resetToken}`);
+  console.log(`=============================================================\n`);
+
+  return { success: true, queued: true, resetLink, resetToken };
 }
 
-module.exports = { sendPasswordResetEmail };
+module.exports = { sendPasswordResetEmail, enqueueEmail };

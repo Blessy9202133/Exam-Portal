@@ -248,9 +248,12 @@ import { AuthService } from '../../services/auth.service';
               </div>
             </form>
 
-            <div class="text-end pt-2" *ngIf="forgotSuccessMsg">
-              <button type="button" class="btn btn-primary btn-sm px-4 fw-bold" (click)="closeForgotModal()">
-                Done
+            <div class="d-flex justify-content-end gap-2 pt-2" *ngIf="forgotSuccessMsg">
+              <button type="button" class="btn btn-outline-secondary btn-sm px-3 fw-semibold" (click)="closeForgotModal()">
+                Close
+              </button>
+              <button type="button" class="btn btn-primary btn-sm px-4 fw-bold shadow-xs" *ngIf="resetToken" (click)="closeForgotModal()">
+                Set New Password Now &rarr;
               </button>
             </div>
           </div>
@@ -399,6 +402,9 @@ export class LoginComponent implements OnInit {
       next: (res) => {
         this.isForgotLoading = false;
         this.forgotSuccessMsg = res.message || 'Password reset link sent! Please check your email.';
+        if (res.devResetToken) {
+          this.resetToken = res.devResetToken;
+        }
         this.cdr.detectChanges();
       },
       error: (err) => {

@@ -110,7 +110,7 @@ const forgotPassword = async (req, res) => {
     await employee.save();
 
     const origin = req.headers.origin || req.headers.referer?.replace(/\/$/, '') || null;
-    await sendPasswordResetEmail({
+    const emailResult = await sendPasswordResetEmail({
       to: employee.email,
       employeeName: employee.name,
       resetToken,
@@ -121,7 +121,8 @@ const forgotPassword = async (req, res) => {
     res.json({
       message: `Password reset instructions have been sent to your registered email (${masked}).`,
       emailMasked: masked,
-      devResetToken: process.env.NODE_ENV !== 'production' ? resetToken : undefined
+      resetLink: emailResult?.resetLink,
+      devResetToken: resetToken
     });
   } catch (error) {
     console.error('Forgot password error:', error);
