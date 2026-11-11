@@ -675,19 +675,20 @@ import { AuthService } from '../../services/auth.service';
                     </td>
                     <td class="pe-3 text-end">
                       <div class="d-inline-flex gap-1">
-                        <!-- Enable button (when link inactive) -->
+                        <!-- Enable button (when link inactive AND no attempts used) -->
                         <button
                           class="btn btn-success btn-sm px-2.5 py-1 fw-bold shadow-xs"
-                          *ngIf="!emp.examAccess?.isLinkActive"
+                          *ngIf="!emp.examAccess?.isLinkActive && (!emp.examAccess?.attemptsUsed || emp.examAccess?.attemptsUsed === 0)"
                           (click)="enableExamLinkSingle(emp)"
                           title="Enable exam link for 1 attempt"
                         >
                           <i class="bi bi-unlock-fill me-1"></i> Enable
                         </button>
 
-                        <!-- Grant Re-attempt (+1) button (opens comment modal) -->
+                        <!-- Grant Re-attempt (+1) button (when employee actually used/wrote an attempt) -->
                         <button
                           class="btn btn-warning btn-sm text-dark px-2.5 py-1 fw-bold shadow-xs"
+                          *ngIf="emp.examAccess?.attemptsUsed > 0"
                           (click)="openGrantReattemptModal(emp)"
                           title="Grant permission for 1 more attempt (comment required)"
                         >
@@ -696,12 +697,12 @@ import { AuthService } from '../../services/auth.service';
 
                         <!-- Revoke button (when link active) -->
                         <button
-                          class="btn btn-outline-danger btn-sm px-2 py-1"
+                          class="btn btn-outline-danger btn-sm px-2.5 py-1 fw-semibold shadow-xs"
                           *ngIf="emp.examAccess?.isLinkActive"
                           (click)="revokeExamLinkSingle(emp)"
-                          title="Revoke / Lock Exam Access"
+                          title="Revoke Exam Access"
                         >
-                          <i class="bi bi-x-circle"></i>
+                          <i class="bi bi-slash-circle me-1"></i> Revoke
                         </button>
                       </div>
                     </td>

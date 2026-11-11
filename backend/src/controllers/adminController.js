@@ -585,18 +585,19 @@ const getExamAccessList = async (req, res) => {
       };
 
       let computedStatus = access.status || 'NOT_ASSIGNED';
-      if (!access.isLinkActive) {
+      if (access.status === 'COMPLETED') {
+        computedStatus = 'COMPLETED';
+      } else if (access.status === 'IN_PROGRESS') {
+        computedStatus = 'IN_PROGRESS';
+      } else if (!access.isLinkActive) {
         if (access.attemptsUsed > 0 && access.attemptsUsed >= access.attemptsAllowed) {
           computedStatus = 'LOCKED';
-        } else if (access.attemptsAllowed === 0) {
-          computedStatus = 'NOT_ASSIGNED';
         } else {
-          computedStatus = 'LOCKED';
+          // If the employee never wrote/opened the exam, it is NOT an attempt used or locked
+          computedStatus = 'NOT_ASSIGNED';
         }
       } else {
-        if (computedStatus === 'NOT_ASSIGNED' || computedStatus === 'LOCKED') {
-          computedStatus = 'LINK_ACTIVE';
-        }
+        computedStatus = 'LINK_ACTIVE';
       }
 
       return {
@@ -783,8 +784,16 @@ const revokeExamLink = async (req, res) => {
         emp.examAccess = {};
       }
       emp.examAccess.isLinkActive = false;
-      emp.examAccess.status = 'LOCKED';
-      emp.examAccess.adminRemark = 'Exam access revoked / locked by Manager';
+      // If the employee never wrote/opened the exam (attemptsUsed === 0), do NOT count it as an attempt used!
+      if (!emp.examAccess.attemptsUsed || emp.examAccess.attemptsUsed === 0) {
+        emp.examAccess.attemptsAllowed = 0;
+        emp.examAccess.attemptsUsed = 0;
+        emp.examAccess.status = 'NOT_ASSIGNED';
+        emp.examAccess.adminRemark = 'Exam access revoked by Manager (no attempt used)';
+      } else {
+        emp.examAccess.status = 'LOCKED';
+        emp.examAccess.adminRemark = 'Exam access revoked / locked by Manager';
+      }
       await emp.save();
       revokedCount++;
     }
