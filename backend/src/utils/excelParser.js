@@ -536,7 +536,7 @@ function normalizeDepartment(deptStr) {
   if (str.includes('SERVICE') || str.includes('FACTORY SERVICE')) return 'SERVICE';
   if (str.includes('I&C') || str.includes('COMMISSIONING') || str.includes('INSTALLATION') || str.includes('LOCO') || str.includes('STATION')) return 'I&C';
 
-  return 'I&C';
+  return str || 'I&C';
 }
 
 module.exports = { parseExcelDocument, parseEmployeeExcelDocument, normalizeLevel, normalizeDepartment };

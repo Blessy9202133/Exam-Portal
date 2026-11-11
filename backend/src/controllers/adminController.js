@@ -108,7 +108,7 @@ const getStats = async (req, res) => {
       const empDepts = await Employee.distinct('department');
       const qDepts = await Question.distinct('department');
       const combined = [...new Set([...OFFICIAL_DEPARTMENTS, ...empDepts, ...qDepts])];
-      departments = combined.filter((d) => OFFICIAL_DEPARTMENTS.includes(d)).sort();
+      departments = combined.filter(Boolean).sort();
     }
 
     const [totalEmployees, totalQuestions, totalAttempts] = await Promise.all([
