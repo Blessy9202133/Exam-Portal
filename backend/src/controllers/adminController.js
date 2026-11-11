@@ -453,10 +453,12 @@ const uploadEmployeeExcel = async (req, res) => {
       return res.status(400).json({ message: 'No Excel file provided' });
     }
 
+    console.log('[Bulk Upload] Received file:', req.file.originalname, 'Size:', req.file.size, 'bytes');
     const parsedEmployees = await parseEmployeeExcelDocument(req.file.buffer);
+    console.log('[Bulk Upload] Successfully parsed:', parsedEmployees.length, 'employees');
 
     if (parsedEmployees.length === 0) {
-      return res.status(400).json({ message: 'No valid employee rows could be parsed from the file. Please check column headers.' });
+      return res.status(400).json({ message: 'No valid employee rows could be parsed from the file. Please verify that the Excel sheet contains Employee Number and Name columns.' });
     }
 
     let createdCount = 0;

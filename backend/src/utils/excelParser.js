@@ -94,7 +94,6 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       questionType = 'MULTIPLE';
     }
 
-    // Priority 1: Pasted image in the Excel row saved to server
     let imageUrl = imageMapByRow[rowNumber] || '';
     if (!imageUrl) {
       const cellImg = getCellVal(colMap.imageUrl);
@@ -204,112 +203,250 @@ function extractNumericLevel(levelVal) {
 }
 
 /**
+ * Safely extracts clean text from any ExcelJS cell value object,
+ * including numbers, richText, formulas, hyperlinks, or dates.
+ */
+function extractTextFromCellValue(cellValue) {
+  if (cellValue === null || cellValue === undefined) return '';
+  if (typeof cellValue === 'object') {
+    if (cellValue.result !== undefined && cellValue.result !== null) {
+      return String(cellValue.result).trim();
+    }
+    if (cellValue.text !== undefined && cellValue.text !== null) {
+      return String(cellValue.text).trim();
+    }
+    if (Array.isArray(cellValue.richText)) {
+      return cellValue.richText.map((t) => (t && t.text ? t.text : '')).join('').trim();
+    }
+  }
+  let s = String(cellValue).trim();
+  s = s.replace(/[\u00A0\u200B\uFEFF]/g, ' ').trim();
+  if (/^\d+\.0$/.test(s)) {
+    s = s.replace(/\.0$/, '');
+  }
+  return s;
+}
+
+/**
  * Parses an Excel (.xlsx) file buffer into an array of Employee user objects.
- * Identifies Reporting Managers (employees who are referenced as a Reporting Manager by other employees)
- * and assigns them role SUPER_ADMIN, while all other employees get role EMPLOYEE.
- * Level is NOT used to determine Super Admin.
+ * Dynamically detects the header row anywhere in the top 15 rows.
+ * Tolerates variations in column names (e.g. "Employee Numbe", "Display Name", duplicate "Reporting Manager" headers).
+ * Identifies Reporting Managers strictly by employee reference, not by level.
  */
 const parseEmployeeExcelDocument = async (fileBuffer) => {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(fileBuffer);
 
-  const worksheet = workbook.worksheets[0];
-  if (!worksheet) {
-    throw new Error('Excel sheet is empty');
+  // 1. Locate the best worksheet that contains data rows
+  let targetSheet = null;
+  for (const sheet of workbook.worksheets) {
+    if (sheet && sheet.rowCount >= 2) {
+      targetSheet = sheet;
+      break;
+    }
+  }
+  if (!targetSheet) {
+    targetSheet = workbook.worksheets[0];
+  }
+  if (!targetSheet) {
+    throw new Error('Excel workbook contains no sheets or rows');
   }
 
+  // 2. Scan rows 1 through 15 to locate the header row
+  let headerRowNumber = 1;
   let colMap = {};
+  let bestScore = 0;
 
-  worksheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) {
-      row.eachCell((cell) => {
-        const val = String(cell.value || '').trim().toLowerCase();
-        if (
-          val.includes('employee number') ||
-          val.includes('employee id') ||
-          val.includes('emp no') ||
-          val.includes('emp number') ||
-          val === 'id'
-        ) {
-          colMap.employeeId = cell.col;
-        } else if (val.includes('display name') || val.includes('full name') || val === 'name') {
-          colMap.name = cell.col;
-        } else if (val.includes('department') || val === 'dept') {
-          colMap.department = cell.col;
-        } else if (val.includes('designation') || val.includes('title')) {
-          colMap.designation = cell.col;
-        } else if (val.includes('level') || val === 'lvl' || val === 'grade') {
-          colMap.level = cell.col;
-        } else if (val.includes('mobile') || val.includes('phone') || val === 'contact') {
-          colMap.mobilePhone = cell.col;
-        } else if (val.includes('work email') || val.includes('email') || val === 'mail') {
-          colMap.email = cell.col;
-        } else if (
-          val.includes('reporting manager id') ||
-          val.includes('reporting manager no') ||
-          val.includes('reporting manager emp') ||
-          val.includes('manager id') ||
-          val.includes('manager no')
-        ) {
-          colMap.reportingManagerId = cell.col;
-        } else if (
-          val.includes('reporting manager') ||
-          val.includes('manager name') ||
-          val === 'manager' ||
-          val.includes('reporting to')
-        ) {
-          if (!colMap.reportingManager) {
-            colMap.reportingManager = cell.col;
-          } else if (!colMap.reportingManagerId) {
-            colMap.reportingManagerId = cell.col;
-          }
+  for (let r = 1; r <= Math.min(15, targetSheet.rowCount); r++) {
+    const row = targetSheet.getRow(r);
+    let tempColMap = {};
+    let score = 0;
+
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      const raw = extractTextFromCellValue(cell.value).toLowerCase();
+      const val = raw.replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!val) return;
+
+      if (
+        val.includes('employee numb') ||
+        val.includes('employee no') ||
+        val.includes('employee id') ||
+        val.includes('emp no') ||
+        val.includes('emp numb') ||
+        val.includes('emp id') ||
+        val.includes('emp code') ||
+        val.includes('employee code') ||
+        val.includes('staff no') ||
+        val.includes('staff id') ||
+        val.includes('personnel no') ||
+        val.includes('badge') ||
+        val === 'id' ||
+        val === 'empno' ||
+        val === 'empid' ||
+        val === 'empcode' ||
+        val === 'code'
+      ) {
+        if (!tempColMap.employeeId) {
+          tempColMap.employeeId = cell.col;
+          score += 2;
         }
-      });
-    }
-  });
+      } else if (
+        !val.includes('manager') &&
+        (val.includes('display name') ||
+          val.includes('employee name') ||
+          val.includes('emp name') ||
+          val.includes('full name') ||
+          val.includes('staff name') ||
+          val.includes('candidate name') ||
+          val === 'name' ||
+          val === 'displayname')
+      ) {
+        if (!tempColMap.name) {
+          tempColMap.name = cell.col;
+          score += 2;
+        }
+      } else if (val.includes('department') || val.includes('dept') || val === 'division') {
+        if (!tempColMap.department) {
+          tempColMap.department = cell.col;
+          score++;
+        }
+      } else if (val.includes('designation') || val.includes('desig') || val.includes('job title') || val === 'title') {
+        if (!tempColMap.designation) {
+          tempColMap.designation = cell.col;
+          score++;
+        }
+      } else if (val.includes('level') || val.includes('grade') || val === 'lvl' || val === 'scale') {
+        if (!tempColMap.level) {
+          tempColMap.level = cell.col;
+          score++;
+        }
+      } else if (val.includes('mobile') || val.includes('phone') || val.includes('contact') || val === 'cell') {
+        if (!tempColMap.mobilePhone) {
+          tempColMap.mobilePhone = cell.col;
+          score++;
+        }
+      } else if (val.includes('email') || val.includes('e mail') || val === 'mail') {
+        if (!tempColMap.email) {
+          tempColMap.email = cell.col;
+          score++;
+        }
+      } else if (
+        val.includes('reporting manager id') ||
+        val.includes('reporting manager no') ||
+        val.includes('reporting manager emp') ||
+        val.includes('reporting manager code') ||
+        val.includes('manager id') ||
+        val.includes('manager no') ||
+        val.includes('manager code') ||
+        val.includes('reporting to id') ||
+        val.includes('reporting to no') ||
+        val.includes('manager emp id')
+      ) {
+        tempColMap.reportingManagerId = cell.col;
+        score++;
+      } else if (
+        val.includes('reporting manager') ||
+        val.includes('reporting to') ||
+        val.includes('manager name') ||
+        val === 'manager'
+      ) {
+        if (!tempColMap.reportingManager) {
+          tempColMap.reportingManager = cell.col;
+        } else if (!tempColMap.reportingManagerId) {
+          tempColMap.reportingManagerId = cell.col;
+        }
+        score++;
+      }
+    });
 
-  const getCellValFromRow = (row, colNum) => {
-    if (!colNum) return '';
-    const cell = row.getCell(colNum);
-    if (!cell || cell.value === null || cell.value === undefined) return '';
-    if (typeof cell.value === 'object' && cell.value.result !== undefined) {
-      return String(cell.value.result).trim();
+    if (score > bestScore) {
+      bestScore = score;
+      headerRowNumber = r;
+      colMap = tempColMap;
     }
-    return String(cell.value).trim();
-  };
+  }
+
+  console.log(`[Excel Parser] Identified header row at line ${headerRowNumber} (score ${bestScore}):`, colMap);
+
+  // 3. Fallback: If header matching did not resolve employeeId or name, infer standard positional columns
+  if (!colMap.employeeId || !colMap.name) {
+    console.log('[Excel Parser] Columns incomplete from headers. Applying smart positional fallback.');
+    const sampleRow = targetSheet.getRow(headerRowNumber);
+    const col1Val = extractTextFromCellValue(sampleRow.getCell(1).value).toLowerCase();
+    const hasSerialCol =
+      col1Val.includes('#') ||
+      col1Val.includes('s no') ||
+      col1Val.includes('s.no') ||
+      col1Val.includes('sl') ||
+      col1Val === 'no';
+
+    const offset = hasSerialCol ? 1 : 0;
+    if (!colMap.employeeId) colMap.employeeId = 1 + offset;
+    if (!colMap.name) colMap.name = 2 + offset;
+    if (!colMap.department) colMap.department = 3 + offset;
+    if (!colMap.designation) colMap.designation = 4 + offset;
+    if (!colMap.level) colMap.level = 5 + offset;
+    if (!colMap.mobilePhone) colMap.mobilePhone = 6 + offset;
+    if (!colMap.email) colMap.email = 7 + offset;
+    if (!colMap.reportingManager) colMap.reportingManager = 8 + offset;
+    if (!colMap.reportingManagerId) colMap.reportingManagerId = 9 + offset;
+  }
 
   const rawRows = [];
   const managerIdsSet = new Set();
   const managerNamesSet = new Set();
   const managerDeptMap = {};
 
-  worksheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+  targetSheet.eachRow((row, rowNumber) => {
+    if (rowNumber <= headerRowNumber) return;
 
-    const employeeId = getCellValFromRow(row, colMap.employeeId).toUpperCase();
-    const name = getCellValFromRow(row, colMap.name);
-    if (!employeeId || !name) return;
+    let employeeId = extractTextFromCellValue(row.getCell(colMap.employeeId).value).toUpperCase();
+    let name = extractTextFromCellValue(row.getCell(colMap.name).value);
 
-    let email = getCellValFromRow(row, colMap.email).toLowerCase();
-    if (!email) {
-      email = `${employeeId.toLowerCase()}@examportal.com`;
+    // If both ID and name are blank, skip empty row
+    if (!employeeId && !name) return;
+
+    employeeId = employeeId.replace(/\.0$/, '');
+
+    // Skip summary / total rows if ID is not an employee identifier
+    if (!employeeId && name) {
+      const lowerName = name.toLowerCase();
+      if (lowerName.includes('total') || lowerName.includes('count') || lowerName.includes('summary')) {
+        return;
+      }
+      employeeId = `EMP_${rowNumber}`;
     }
 
-    const rawDept = getCellValFromRow(row, colMap.department);
+    if (!name && employeeId) {
+      name = `Employee ${employeeId}`;
+    }
+
+    let email = extractTextFromCellValue(row.getCell(colMap.email).value).toLowerCase();
+    if (!email || !email.includes('@')) {
+      email = `${employeeId.toLowerCase()}@hbl.in`;
+    }
+
+    const rawDept = extractTextFromCellValue(row.getCell(colMap.department).value);
     const department = normalizeDepartment(rawDept);
 
-    const rawLevel = getCellValFromRow(row, colMap.level);
+    const rawLevel = extractTextFromCellValue(row.getCell(colMap.level).value);
     const level = normalizeLevel(rawLevel);
     const numLevel = extractNumericLevel(rawLevel);
 
-    const designation = getCellValFromRow(row, colMap.designation);
-    const mobilePhone = getCellValFromRow(row, colMap.mobilePhone);
+    const designation = extractTextFromCellValue(row.getCell(colMap.designation).value);
+    const mobilePhone = extractTextFromCellValue(row.getCell(colMap.mobilePhone).value);
 
-    let reportingManager = getCellValFromRow(row, colMap.reportingManager);
-    let reportingManagerId = getCellValFromRow(row, colMap.reportingManagerId).toUpperCase();
+    let reportingManager = extractTextFromCellValue(row.getCell(colMap.reportingManager).value);
+    let reportingManagerId = extractTextFromCellValue(row.getCell(colMap.reportingManagerId).value).toUpperCase();
 
-    // Auto-swap if columns were reversed in the Excel sheet
-    if (/^\d+$/.test(reportingManager) && /[a-zA-Z\s]{3,}/.test(reportingManagerId)) {
+    reportingManagerId = reportingManagerId.replace(/\.0$/, '');
+    reportingManager = reportingManager.replace(/\.0$/, '');
+
+    // Auto-swap if columns were reversed (e.g. col 8 has ID and col 9 has Name)
+    const looksLikeId = (str) => /^[A-Z0-9_-]{2,12}$/i.test(str.trim());
+    const looksLikeName = (str) => /[a-zA-Z]{3,}\s+[a-zA-Z]/.test(str.trim());
+
+    if (looksLikeId(reportingManager) && looksLikeName(reportingManagerId)) {
       const tmp = reportingManager;
       reportingManager = reportingManagerId;
       reportingManagerId = tmp;
@@ -338,6 +475,8 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
     });
   });
 
+  console.log(`[Excel Parser] Extracted ${rawRows.length} employee rows from worksheet "${targetSheet.name}"`);
+
   const finalEmployees = [];
   const processedEmployeeIds = new Set();
 
@@ -345,7 +484,6 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
     // A person is a Reporting Manager (SUPER_ADMIN) strictly if they are referenced as a Reporting Manager:
     // 1) Their employeeId was referenced in reportingManagerId of other employees
     // 2) OR their name was referenced in reportingManager of other employees
-    // Levels (0,1,2->L1; 3,4->L2; 5,6,7+->L3) are strictly for assessment question grading, NOT for assigning Super Admin.
     const isManager =
       managerIdsSet.has(r.employeeId) ||
       managerNamesSet.has(r.name.toUpperCase());
@@ -358,7 +496,7 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
   // Fallback: If a manager was referenced in reportingManagerId but did NOT have their own row in the excel,
   // automatically create a SUPER_ADMIN account for them so they can log in
   for (const mgrId of managerIdsSet) {
-    if (!processedEmployeeIds.has(mgrId) && mgrId.length >= 3) {
+    if (!processedEmployeeIds.has(mgrId) && mgrId.length >= 2) {
       const sampleReportee = rawRows.find((r) => r.reportingManagerId === mgrId);
       const mgrName = sampleReportee?.reportingManager || `Reporting Manager ${mgrId}`;
       const mgrDept = managerDeptMap[mgrId] || sampleReportee?.department || 'I&C';
@@ -366,7 +504,7 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
       finalEmployees.push({
         employeeId: mgrId,
         name: mgrName,
-        email: `${mgrId.toLowerCase()}@examportal.com`,
+        email: `${mgrId.toLowerCase()}@hbl.in`,
         department: mgrDept,
         level: 'L3',
         rawLevel: '6',
