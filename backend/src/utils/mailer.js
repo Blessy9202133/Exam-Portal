@@ -1,80 +1,138 @@
 const nodemailer = require('nodemailer');
 
-const EMAIL_USER = process.env.EMAIL_USERNAME || process.env.SMTP_USER || 'itgpuri@hbl.in';
-const EMAIL_PASS = process.env.EMAIL_PASSWORD || process.env.SMTP_PASS || 'Strong#2026';
-const SMTP_HOST = process.env.SMTP_HOST || 'smtp.hbl.in';
-const SMTP_PORT = parseInt(process.env.SMTP_PORT || '587', 10);
-const FROM_EMAIL = process.env.FROM_EMAIL || `"HBL Assessment Portal" <${EMAIL_USER}>`;
+const getMailConfig = () => {
+  const emailUser = (process.env.EMAIL_USERNAME || process.env.SMTP_USER || '').trim();
+  const emailPass = process.env.EMAIL_PASSWORD || process.env.SMTP_PASS || '';
+  const smtpHost = (process.env.SMTP_HOST || 'smtp.hbl.in').trim();
+  const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
+  const fromEmail = process.env.FROM_EMAIL || `"HBL Assessment Portal" <${emailUser}>`;
+  return { emailUser, emailPass, smtpHost, smtpPort, fromEmail };
+};
 
-// Nodemailer Transporter instance
+let cachedConfigKey = null;
 let transporter = null;
-try {
+
+const getTransporter = () => {
+  const cfg = getMailConfig();
+  if (!cfg.emailUser || !cfg.emailPass) {
+    throw new Error('SMTP credentials (EMAIL_USERNAME / EMAIL_PASSWORD) are not configured in backend/.env');
+  }
+
+  const configKey = `${cfg.smtpHost}:${cfg.smtpPort}:${cfg.emailUser}:${cfg.emailPass}`;
+  if (transporter && cachedConfigKey === configKey) {
+    return transporter;
+  }
+
   transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: SMTP_PORT === 465,
+    host: cfg.smtpHost,
+    port: cfg.smtpPort,
+    secure: cfg.smtpPort === 465,
     auth: {
-      user: EMAIL_USER,
-      pass: EMAIL_PASS,
+      user: cfg.emailUser,
+      pass: cfg.emailPass,
     },
     tls: {
       rejectUnauthorized: false,
     },
     connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
-  console.log(`[Email Service] Initialized SMTP Transporter -> ${SMTP_HOST}:${SMTP_PORT} (${EMAIL_USER})`);
-} catch (err) {
-  console.error('[Email Service] Failed to initialize SMTP transporter:', err.message);
-}
+  cachedConfigKey = configKey;
+  console.log(`[Email Service] Initialized SMTP Transporter -> ${cfg.smtpHost}:${cfg.smtpPort} (${cfg.emailUser})`);
+  return transporter;
+};
 
-// In-Memory Background Email Queue Service (Matching WFMS 1:1)
+// In-Memory Background Email Queue Service (Matching WFMS architecture)
 const emailQueue = [];
 let isProcessingQueue = false;
+
+const isPermanentSmtpFailure = (err) => {
+  const code = err?.code;
+  const responseCode = err?.responseCode;
+  return (
+    code === 'EAUTH' ||
+    responseCode === 535 ||
+    responseCode === 530 ||
+    responseCode === 550 ||
+    responseCode === 553
+  );
+};
 
 const processEmailQueue = async () => {
   if (isProcessingQueue || emailQueue.length === 0) return;
   isProcessingQueue = true;
 
-  while (emailQueue.length > 0) {
-    const job = emailQueue.shift();
-    let success = false;
-    let attempts = 0;
-    const maxAttempts = 3;
+  try {
+    while (emailQueue.length > 0) {
+      const job = emailQueue.shift();
+      let success = false;
+      let attempts = 0;
+      const maxAttempts = 3;
+      let lastError = null;
 
-    while (!success && attempts < maxAttempts) {
-      attempts++;
-      try {
-        if (!transporter) {
-          throw new Error('SMTP transporter is not initialized');
-        }
-        await transporter.sendMail(job.mailOptions);
-        console.log(`[Email Queue Worker] 📧 Email successfully dispatched to ${job.mailOptions.to} (Attempt ${attempts})`);
-        success = true;
-      } catch (err) {
-        console.warn(`[Email Queue Worker] ⚠️ Attempt ${attempts}/${maxAttempts} failed for ${job.mailOptions.to}: ${err.message}`);
-        if (attempts < maxAttempts) {
+      while (!success && attempts < maxAttempts) {
+        attempts++;
+        try {
+          const activeTransporter = getTransporter();
+          const info = await activeTransporter.sendMail(job.mailOptions);
+          console.log(
+            `[Email Queue Worker] Email successfully dispatched to ${job.mailOptions.to} (Attempt ${attempts}, MessageId: ${info.messageId})`
+          );
+          success = true;
+          job.resolve(info);
+        } catch (err) {
+          lastError = err;
+          console.warn(
+            `[Email Queue Worker] Attempt ${attempts}/${maxAttempts} failed for ${job.mailOptions.to}: ${err.message}`
+          );
+
+          if (isPermanentSmtpFailure(err) || attempts >= maxAttempts) {
+            console.error(
+              `[Email Queue Worker] Email delivery failed for ${job.mailOptions.to}: ${err.message}`
+            );
+            break;
+          }
+
           await new Promise((resolve) => setTimeout(resolve, 2000 * attempts));
-        } else {
-          console.error(`[Email Queue Worker] ❌ Email delivery failed permanently for ${job.mailOptions.to}. Fallback Link: ${job.fallbackLink || 'N/A'}`);
         }
       }
+
+      if (!success) {
+        job.reject(lastError || new Error('Email delivery failed'));
+      }
+    }
+  } finally {
+    isProcessingQueue = false;
+    if (emailQueue.length > 0) {
+      setImmediate(processEmailQueue);
     }
   }
-
-  isProcessingQueue = false;
 };
 
-// Enqueue email job into background queue service
+// Enqueue email job and await worker completion
+const enqueueEmailAndWait = (mailOptions, fallbackLink = null) => {
+  return new Promise((resolve, reject) => {
+    emailQueue.push({ mailOptions, fallbackLink, resolve, reject });
+    console.log(
+      `[Email Queue Service] Job enqueued for ${mailOptions.to}. Current queue size: ${emailQueue.length}`
+    );
+    setImmediate(processEmailQueue);
+  });
+};
+
+// Fire-and-forget enqueue helper
 const enqueueEmail = (mailOptions, fallbackLink = null) => {
-  emailQueue.push({ mailOptions, fallbackLink });
-  console.log(`[Email Queue Service] 📥 Job enqueued for ${mailOptions.to}. Current queue size: ${emailQueue.length}`);
-  setImmediate(processEmailQueue);
+  enqueueEmailAndWait(mailOptions, fallbackLink).catch((err) => {
+    console.error(`[Email Queue Service] Background job failed for ${mailOptions.to}:`, err.message);
+  });
 };
 
 /**
  * Sends a password reset email via the Background Email Queue Service
  */
 async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) {
+  const { fromEmail } = getMailConfig();
   const appOrigin = origin || process.env.APP_URL || 'http://localhost:4200';
   const resetLink = `${appOrigin}/login?token=${encodeURIComponent(resetToken)}`;
 
@@ -125,21 +183,16 @@ async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) 
   `;
 
   const mailOptions = {
-    from: FROM_EMAIL,
+    from: fromEmail,
     to,
     subject,
     html,
   };
 
-  enqueueEmail(mailOptions, resetLink);
+  console.log(`[Email Service] Dispatching password reset email to ${to} (${employeeName || 'Employee'})`);
+  const info = await enqueueEmailAndWait(mailOptions, resetLink);
 
-  console.log(`\n=============================================================`);
-  console.log(`📧 [PASSWORD RESET ENQUEUED] For ${to} (${employeeName})`);
-  console.log(`👉 Reset Link: ${resetLink}`);
-  console.log(`👉 Reset Token: ${resetToken}`);
-  console.log(`=============================================================\n`);
-
-  return { success: true, queued: true, resetLink, resetToken };
+  return { success: true, queued: true, messageId: info.messageId };
 }
 
-module.exports = { sendPasswordResetEmail, enqueueEmail };
+module.exports = { sendPasswordResetEmail, enqueueEmail, enqueueEmailAndWait, getMailConfig };

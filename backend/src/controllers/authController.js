@@ -59,7 +59,7 @@ const login = async (req, res) => {
 };
 
 const crypto = require('crypto');
-const { sendPasswordResetEmail } = require('../utils/mailer');
+const { sendPasswordResetEmail, getMailConfig } = require('../utils/mailer');
 
 const getProfile = async (req, res) => {
   try {
@@ -110,19 +110,34 @@ const forgotPassword = async (req, res) => {
     await employee.save();
 
     const origin = req.headers.origin || req.headers.referer?.replace(/\/$/, '') || null;
-    const emailResult = await sendPasswordResetEmail({
-      to: employee.email,
-      employeeName: employee.name,
-      resetToken,
-      origin
-    });
+    try {
+      await sendPasswordResetEmail({
+        to: employee.email,
+        employeeName: employee.name,
+        resetToken,
+        origin
+      });
+    } catch (mailError) {
+      employee.resetPasswordToken = null;
+      employee.resetPasswordExpires = null;
+      await employee.save();
+
+      const cfg = getMailConfig();
+      const isAuthFailure = mailError?.code === 'EAUTH' || mailError?.responseCode === 535;
+      const errorMessage = isAuthFailure
+        ? `Unable to send reset email: Mail server ${cfg.smtpHost}:${cfg.smtpPort} rejected SMTP authentication (535) for ${cfg.emailUser}. Please ask IT/Admin to verify the mailbox password or SMTP relay permissions.`
+        : `Unable to send reset email via mail server ${cfg.smtpHost}:${cfg.smtpPort} (${mailError.message}). Please try again later or contact IT/Admin.`;
+
+      console.error('Forgot password email delivery failed:', mailError);
+      return res.status(502).json({
+        message: errorMessage,
+      });
+    }
 
     const masked = employee.email.replace(/(.{2})(.*)(?=@)/, '$1***');
     res.json({
       message: `Password reset instructions have been sent to your registered email (${masked}).`,
       emailMasked: masked,
-      resetLink: emailResult?.resetLink,
-      devResetToken: resetToken
     });
   } catch (error) {
     console.error('Forgot password error:', error);
