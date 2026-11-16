@@ -198,7 +198,7 @@ import { ExamService } from '../../services/exam.service';
 
               <!-- Image Diagram (if present) -->
               <div class="mb-4 text-center p-3 bg-light rounded-3 border" *ngIf="q.imageUrl">
-                <img [src]="q.imageUrl" class="img-fluid rounded-3 shadow-xs" style="max-height: 320px; object-fit: contain;" alt="Question Diagram" />
+                <img [src]="getImageUrl(q.imageUrl)" class="img-fluid rounded-3 shadow-xs" style="max-height: 320px; object-fit: contain;" alt="Question Diagram" />
               </div>
 
               <!-- Options Grid (for MCQ and MULTIPLE) -->
@@ -317,6 +317,16 @@ export class ResultComponent implements OnInit {
     private examService: ExamService,
     private cdr: ChangeDetectorRef
   ) {}
+
+  getImageUrl(url?: string): string {
+    if (!url) return '';
+    const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
+    const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
+    if (relativeMatch) {
+      return `${apiBase}${relativeMatch[0]}`;
+    }
+    return url;
+  }
 
   ngOnInit(): void {
     const attemptId = this.route.snapshot.paramMap.get('id');

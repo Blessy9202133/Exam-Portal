@@ -16,15 +16,20 @@ const seedDatabase = async () => {
     await ExamAttempt.deleteMany({});
     console.log('Cleared existing database records.');
 
-    const hashedPassword = await bcrypt.hash('123456', 10);
-    const adminHashedPassword = await bcrypt.hash('123456', 10);
+    const adminId = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
+    const adminPass = process.env.ADMIN_PASSWORD || '123456';
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@examportal.com').trim().toLowerCase();
+    const defaultUserPass = process.env.DEFAULT_USER_PASSWORD || '123456';
+
+    const hashedPassword = await bcrypt.hash(defaultUserPass, 10);
+    const adminHashedPassword = await bcrypt.hash(adminPass, 10);
 
     // Seed Employees
     const employees = [
       {
-        employeeId: '123456',
+        employeeId: adminId,
         name: 'System Administrator',
-        email: 'admin@examportal.com',
+        email: adminEmail,
         password: adminHashedPassword,
         department: 'I&C',
         level: 'L3',

@@ -30,9 +30,9 @@ async function searchFolder(folderPath) {
 }
 
 async function runSearch() {
-  await searchFolder('c:\\Users\\O Sushma\\Desktop');
-  await searchFolder('c:\\Users\\O Sushma\\Downloads');
-  await searchFolder('c:\\Users\\O Sushma\\Documents');
+  const targetDir = process.argv[2] || process.cwd();
+  console.log(`Searching directory: ${targetDir}`);
+  await searchFolder(targetDir);
 }
 
 runSearch().catch(console.error);

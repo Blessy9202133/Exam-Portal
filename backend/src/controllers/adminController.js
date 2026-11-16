@@ -12,6 +12,9 @@ const {
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 
+// Primary Master Admin Employee ID from environment
+const PRIMARY_ADMIN_ID = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
+
 // Helper to safely query employees by Mongo _id or Employee ID string
 const buildEmployeeIdQuery = (ids) => {
   const rawIds = ids.map((id) => String(id).trim().toUpperCase());
@@ -328,7 +331,7 @@ const deleteEmployee = async (req, res) => {
       return res.status(404).json({ message: 'Employee not found' });
     }
 
-    if (emp.role === 'ADMIN' && (emp.employeeId === '123456' || emp.employeeId === 'ADMIN101')) {
+    if (emp.role === 'ADMIN' && (emp.employeeId === PRIMARY_ADMIN_ID || emp.employeeId === 'ADMIN101')) {
       return res.status(400).json({ message: 'Primary System Administrator account cannot be deleted.' });
     }
 
@@ -383,8 +386,8 @@ const updateEmployee = async (req, res) => {
     if (reportingManager !== undefined) emp.reportingManager = reportingManager ? reportingManager.trim() : '';
     if (reportingManagerId !== undefined) emp.reportingManagerId = reportingManagerId ? reportingManagerId.trim().toUpperCase() : '';
 
-    // Guard Primary Admin 123456 from being demoted from ADMIN
-    if (emp.employeeId === '123456' && role && role !== 'ADMIN') {
+    // Guard Primary Admin from being demoted from ADMIN
+    if (emp.employeeId === PRIMARY_ADMIN_ID && role && role !== 'ADMIN') {
       return res.status(400).json({ message: 'Cannot demote Primary System Administrator from ADMIN role.' });
     }
     if (role) emp.role = role;
@@ -491,7 +494,7 @@ const uploadEmployeeExcel = async (req, res) => {
         existing.department = empData.department || existing.department;
         existing.level = empData.level || existing.level;
         existing.rawLevel = empData.rawLevel || existing.rawLevel;
-        if (existing.employeeId === '123456') {
+        if (existing.employeeId === PRIMARY_ADMIN_ID) {
           // Guard Master Admin from role modification
         } else {
           existing.role = assignedRole || existing.role;
@@ -544,8 +547,8 @@ const getExamAccessList = async (req, res) => {
         baseConditions.push({ department: req.user.department });
       }
     } else {
-      // Full Master Admin sees all potential test candidates across company (excluding Master Admin 123456 itself)
-      baseConditions.push({ employeeId: { $ne: '123456' } });
+      // Full Master Admin sees all potential test candidates across company (excluding Master Admin itself)
+      baseConditions.push({ employeeId: { $ne: PRIMARY_ADMIN_ID } });
       if (department && department.trim()) {
         baseConditions.push({ department: department.trim() });
       }

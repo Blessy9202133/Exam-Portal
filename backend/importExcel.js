@@ -2,7 +2,10 @@ const ExcelJS = require('exceljs');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
-const MONGO_URI = 'mongodb://127.0.0.1:27017/exam_portal';
+const fs = require('fs');
+const path = require('path');
+
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/exam_portal';
 
 const employeeSchema = new mongoose.Schema(
   {
@@ -51,8 +54,14 @@ async function importFullExcel() {
   await mongoose.connect(MONGO_URI);
   console.log('Connected to MongoDB');
 
+  const excelPath = process.argv[2] || path.join(__dirname, 'employees.xlsx');
+  if (!fs.existsSync(excelPath)) {
+    console.error(`File not found: ${excelPath}. Usage: node importExcel.js <path-to-excel-file>`);
+    process.exit(1);
+  }
+
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile('c:\\Users\\O Sushma\\Downloads\\EG Emp Data - 30.09.2026.xlsx');
+  await workbook.xlsx.readFile(excelPath);
 
   const worksheet = workbook.worksheets[0];
   console.log(`Processing worksheet: ${worksheet.name} with ${worksheet.rowCount} rows...`);

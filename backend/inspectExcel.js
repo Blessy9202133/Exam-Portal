@@ -26,11 +26,12 @@ async function searchInExcel(filePath) {
 }
 
 async function searchAllDesktopExcels() {
-  const desktopDir = 'c:\\Users\\O Sushma\\Desktop';
-  const files = fs.readdirSync(desktopDir);
+  const targetDir = process.argv[2] || process.cwd();
+  if (!fs.existsSync(targetDir)) return;
+  const files = fs.readdirSync(targetDir);
   for (const f of files) {
     if (f.endsWith('.xlsx') || f.endsWith('.xls') || f.endsWith('.csv')) {
-      const fullPath = path.join(desktopDir, f);
+      const fullPath = path.join(targetDir, f);
       await searchInExcel(fullPath);
     }
   }

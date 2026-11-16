@@ -5,7 +5,7 @@ const seedAdminUser = async () => {
   try {
     const Employee = require('../models/Employee');
     const adminId = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
-    const adminEmail = (process.env.ADMIN_EMAIL || 'sushma.onapakala@hbl.in').trim().toLowerCase();
+    const adminEmail = (process.env.ADMIN_EMAIL || process.env.EMAIL_USERNAME || 'admin@hbl.in').trim().toLowerCase();
     const adminPass = process.env.ADMIN_PASSWORD || 'admin';
 
     let admin = await Employee.findOne({ employeeId: adminId });
@@ -37,24 +37,6 @@ const seedAdminUser = async () => {
         await admin.save();
         console.log(`✅ Account ${adminId} verified and updated as System Admin.`);
       }
-    }
-
-    // Seed sample Department HOD (SUPER_ADMIN) for I&C department if not exists
-    const hod = await Employee.findOne({ employeeId: 'HOD101' });
-    if (!hod) {
-      const hashedPassword = await bcrypt.hash('HOD101', 10);
-      await Employee.create({
-        employeeId: 'HOD101',
-        name: 'I&C Department HOD',
-        email: 'hod.ic@examportal.com',
-        password: hashedPassword,
-        department: 'I&C',
-        level: 'L3',
-        role: 'SUPER_ADMIN',
-        designation: 'Head of Department (I&C)',
-        mobilePhone: '',
-      });
-      console.log('✅ Default Department HOD (HOD101 / HOD101) initialized in database.');
     }
   } catch (err) {
     console.error('Error auto-seeding admin user:', err.message);

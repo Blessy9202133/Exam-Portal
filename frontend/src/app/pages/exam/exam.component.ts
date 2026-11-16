@@ -101,7 +101,7 @@ interface UserAnswer {
 
               <!-- Image Diagram (if attached) -->
               <div class="mb-4 text-center p-3 bg-light rounded-4 border" *ngIf="currentQuestion?.imageUrl">
-                <img [src]="currentQuestion.imageUrl" class="img-fluid rounded-3 shadow-xs" style="max-height: 360px; object-fit: contain;" alt="Question Diagram" />
+                <img [src]="getImageUrl(currentQuestion.imageUrl)" class="img-fluid rounded-3 shadow-xs" style="max-height: 360px; object-fit: contain;" alt="Question Diagram" />
               </div>
 
               <!-- MCQ Options List (Single Choice) -->
@@ -628,6 +628,16 @@ export class ExamComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadExam();
+  }
+
+  getImageUrl(url?: string): string {
+    if (!url) return '';
+    const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
+    const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
+    if (relativeMatch) {
+      return `${apiBase}${relativeMatch[0]}`;
+    }
+    return url;
   }
 
   loadExam(): void {

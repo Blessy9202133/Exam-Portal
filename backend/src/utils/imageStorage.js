@@ -35,8 +35,11 @@ const saveImageToServer = (buffer, extOrMime = 'png') => {
 
   fs.writeFileSync(filePath, buffer);
 
-  const port = process.env.PORT || 5050;
-  return `http://localhost:${port}/uploads/images/${uniqueName}`;
+  const baseUrl = (process.env.API_URL || process.env.APP_URL || '').replace(/\/api\/?$/, '').replace(/\/$/, '');
+  if (baseUrl) {
+    return `${baseUrl}/uploads/images/${uniqueName}`;
+  }
+  return `/uploads/images/${uniqueName}`;
 };
 
 /**

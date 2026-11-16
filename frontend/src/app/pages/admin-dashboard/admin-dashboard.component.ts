@@ -403,15 +403,15 @@ import { AuthService } from '../../services/auth.service';
                         <!-- Delete Button -->
                         <button
                           class="btn btn-outline-danger btn-sm px-2 py-1 shadow-xs"
-                          *ngIf="emp.employeeId !== '123456'"
+                          *ngIf="!isSystemAdmin(emp)"
                           (click)="onDeleteUser(emp)"
                           title="Delete Account"
                         >
                           <i class="bi bi-trash-fill"></i>
                         </button>
 
-                        <span *ngIf="emp.employeeId === '123456'" class="badge bg-dark align-self-center px-2 py-1.5">
-                          Super Admin
+                        <span *ngIf="isSystemAdmin(emp)" class="badge bg-dark align-self-center px-2 py-1.5">
+                          System Admin
                         </span>
                       </div>
                     </td>
@@ -1190,7 +1190,7 @@ import { AuthService } from '../../services/auth.service';
         <h4 class="fw-bold text-dark">Admin Authentication Required</h4>
         <p class="text-muted mb-4">{{ apiError }}</p>
         <button class="btn btn-primary px-4 py-2 fw-bold" (click)="goToLogin()">
-          <i class="bi bi-box-arrow-in-right me-1"></i> Log In as Admin (123456)
+          <i class="bi bi-box-arrow-in-right me-1"></i> Log In as Admin
         </button>
       </div>
     </div>
@@ -1256,6 +1256,14 @@ export class AdminDashboardComponent implements OnInit {
 
   get hodDepartment(): string {
     return this.stats?.hodDepartment || this.authService.getStoredEmployee()?.department || 'I&C';
+  }
+
+  isSystemAdmin(emp: any): boolean {
+    if (!emp) return false;
+    const currentEmp = this.authService.getStoredEmployee();
+    if (emp.role === 'ADMIN') return true;
+    if (currentEmp && (emp.employeeId === currentEmp.employeeId || (emp._id && emp._id === currentEmp._id))) return true;
+    return false;
   }
 
   get filteredDeptStats(): any[] {

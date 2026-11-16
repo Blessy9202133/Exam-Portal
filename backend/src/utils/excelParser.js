@@ -1,6 +1,8 @@
 const ExcelJS = require('exceljs');
 const { saveImageToServer } = require('./imageStorage');
 
+const DEFAULT_EMAIL_DOMAIN = (process.env.EMAIL_DOMAIN || 'hbl.in').replace(/^@/, '');
+
 /**
  * Parses an Excel (.xlsx) file buffer into an array of Question objects.
  * Automatically extracts any pasted pictures/diagrams in rows and saves them to the server.
@@ -423,7 +425,7 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
 
     let email = extractTextFromCellValue(row.getCell(colMap.email).value).toLowerCase();
     if (!email || !email.includes('@')) {
-      email = `${employeeId.toLowerCase()}@hbl.in`;
+      email = `${employeeId.toLowerCase()}@${DEFAULT_EMAIL_DOMAIN}`;
     }
 
     const rawDept = extractTextFromCellValue(row.getCell(colMap.department).value);
@@ -504,7 +506,7 @@ const parseEmployeeExcelDocument = async (fileBuffer) => {
       finalEmployees.push({
         employeeId: mgrId,
         name: mgrName,
-        email: `${mgrId.toLowerCase()}@hbl.in`,
+        email: `${mgrId.toLowerCase()}@${DEFAULT_EMAIL_DOMAIN}`,
         department: mgrDept,
         level: 'L3',
         rawLevel: '6',

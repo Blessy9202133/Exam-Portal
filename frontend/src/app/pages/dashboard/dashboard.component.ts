@@ -66,7 +66,7 @@ import { AuthService, Employee } from '../../services/auth.service';
               <strong class="d-block text-dark fs-6">Exam Attempt Limit Reached (Used: {{ employee.examAccess?.attemptsUsed }} / {{ employee.examAccess?.attemptsAllowed }})</strong>
               <span class="text-muted small">
                 You have already used your single allowed exam attempt. 
-                If your test was interrupted, crashed, or you experienced any problem, <strong>please contact your Admin (MS. Sushma) to grant permission for one more attempt</strong>.
+                If your test was interrupted, crashed, or you experienced any problem, <strong>please contact your Administrator / HR to grant permission for another attempt</strong>.
               </span>
             </div>
           </div>
