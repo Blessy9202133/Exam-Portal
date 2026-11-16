@@ -4,25 +4,39 @@ const bcrypt = require('bcryptjs');
 const seedAdminUser = async () => {
   try {
     const Employee = require('../models/Employee');
-    const admin = await Employee.findOne({ employeeId: '123456' });
+    const adminId = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
+    const adminEmail = (process.env.ADMIN_EMAIL || 'sushma.onapakala@hbl.in').trim().toLowerCase();
+    const adminPass = process.env.ADMIN_PASSWORD || 'admin';
+
+    let admin = await Employee.findOne({ employeeId: adminId });
     if (!admin) {
-      const hashedPassword = await bcrypt.hash('123456', 10);
+      const hashedPassword = await bcrypt.hash(adminPass, 10);
       await Employee.create({
-        employeeId: '123456',
+        employeeId: adminId,
         name: 'System Administrator',
-        email: 'admin@examportal.com',
+        email: adminEmail,
         password: hashedPassword,
         department: 'I&C',
         level: 'L3',
         role: 'ADMIN',
         designation: 'System Administrator',
-        mobilePhone: ''
+        mobilePhone: '',
       });
-      console.log('✅ Default System Admin (123456) automatically initialized in database.');
-    } else if (admin.role !== 'ADMIN') {
-      admin.role = 'ADMIN';
-      await admin.save();
-      console.log('✅ Account 123456 role confirmed as ADMIN.');
+      console.log(`✅ Default System Admin (${adminId}) automatically initialized with password: ${adminPass}`);
+    } else {
+      let updated = false;
+      if (admin.role !== 'ADMIN') {
+        admin.role = 'ADMIN';
+        updated = true;
+      }
+      if (!admin.email || admin.email === 'admin@examportal.com') {
+        admin.email = adminEmail;
+        updated = true;
+      }
+      if (updated) {
+        await admin.save();
+        console.log(`✅ Account ${adminId} verified and updated as System Admin.`);
+      }
     }
 
     // Seed sample Department HOD (SUPER_ADMIN) for I&C department if not exists
@@ -38,7 +52,7 @@ const seedAdminUser = async () => {
         level: 'L3',
         role: 'SUPER_ADMIN',
         designation: 'Head of Department (I&C)',
-        mobilePhone: ''
+        mobilePhone: '',
       });
       console.log('✅ Default Department HOD (HOD101 / HOD101) initialized in database.');
     }
