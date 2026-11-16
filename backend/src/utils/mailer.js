@@ -142,40 +142,19 @@ async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) 
     <html>
     <head>
       <meta charset="utf-8">
-      <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; margin: 0; padding: 24px; color: #1e293b; }
-        .container { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
-        .header { background: #1e3a8a; padding: 24px; text-align: center; }
-        .header h1 { color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
-        .body { padding: 32px 24px; }
-        .greeting { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: #0f172a; }
-        .btn { display: inline-block; background: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; font-size: 15px; margin: 20px 0; }
-        .token-box { background: #f1f5f9; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 12px; font-family: monospace; font-size: 16px; font-weight: 700; color: #0f172a; text-align: center; margin: 16px 0; }
-        .footer { background: #f8fafc; padding: 16px 24px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; text-align: center; }
-      </style>
     </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h1>HBL ASSESSMENT PORTAL</h1>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;">
+      <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+        <div style="background-color: #1e3a8a; padding: 24px; text-align: center;">
+          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;">HBL ASSESSMENT PORTAL</h1>
         </div>
-        <div class="body">
-          <div class="greeting">Hello ${employeeName || 'Colleague'},</div>
-          <p>We received a request to reset your password for the HBL Employee Assessment Portal.</p>
-          <p>Click the button below to choose a new password. This link is valid for <strong>1 hour</strong>:</p>
-          <div style="text-align: center;">
-            <a href="${resetLink}" class="btn" target="_blank">Reset My Password</a>
+        <div style="padding: 32px 24px;">
+          <div style="font-size: 16px; font-weight: 600; margin-bottom: 16px; color: #0f172a;">Hello ${employeeName || 'Colleague'},</div>
+          <p style="font-size: 15px; line-height: 1.5; color: #334155; margin-bottom: 12px;">We received a request to reset your password for the HBL Employee Assessment Portal.</p>
+          <p style="font-size: 15px; line-height: 1.5; color: #334155; margin-bottom: 24px;">Click the button below to choose a new password. This link is valid for <strong>1 hour</strong>:</p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${resetLink}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 30px; border-radius: 8px; font-weight: 700; font-size: 15px;">Reset My Password</a>
           </div>
-          <p style="font-size: 13px; color: #64748b;">Or paste this link into your browser:</p>
-          <div style="word-break: break-all; font-size: 12px; color: #2563eb;">${resetLink}</div>
-          <div style="margin-top: 24px;">
-            <p style="font-size: 13px; color: #64748b; margin-bottom: 4px;">Alternatively, enter this Reset Code directly on the portal:</p>
-            <div class="token-box">${resetToken}</div>
-          </div>
-          <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">If you did not request this reset, you can safely ignore this email. Your current password remains secure.</p>
-        </div>
-        <div class="footer">
-          © HBL Power Systems Ltd. • Automated Notification System
         </div>
       </div>
     </body>
