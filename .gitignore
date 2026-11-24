@@ -20,6 +20,8 @@ backend/.env
 .DS_Store
 Thumbs.db
 *.log
+*.zip
+*.tar.gz
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
