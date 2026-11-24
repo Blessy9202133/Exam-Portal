@@ -4,6 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const dotenv = require('dotenv');
 const connectDB = require('./src/config/db');
+const Constants = require('./src/utils/Constants');
+const Helper = require('./src/utils/Helper');
 
 dotenv.config();
 
@@ -11,6 +13,9 @@ const app = express();
 
 // Connect to MongoDB
 connectDB();
+
+// Initialize automatic folder creation matching LOCO WFMS & Chat Bot (files, images, logs, backups)
+Helper.createFolders();
 
 // Production-ready CORS & Header handling matching WFMS / Chat Bot
 app.use(cors({
@@ -26,14 +31,19 @@ app.options('*', cors());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
-// Ensure upload directories exist
-const uploadDir = path.join(__dirname, 'uploads');
-const imagesDir = path.join(uploadDir, 'images');
-if (!fs.existsSync(imagesDir)) {
-  fs.mkdirSync(imagesDir, { recursive: true });
+// Serve static uploaded question images/files (Primary: Constants.FOLDERS.FOLDER_DATA_ROOT, Fallback: local uploads)
+let uploadDir = Constants.FOLDERS.FOLDER_DATA_ROOT;
+try {
+  if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  }
+} catch (e) {
+  console.warn(`Could not create ${uploadDir}: ${e.message}. Falling back to local uploads directory.`);
+  uploadDir = path.join(__dirname, 'uploads');
+  if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  }
 }
-
-// Serve uploaded question images statically from /uploads
 app.use('/uploads', express.static(uploadDir));
 
 // Routes

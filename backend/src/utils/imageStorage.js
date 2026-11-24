@@ -1,12 +1,17 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const Constants = require('./Constants');
 
-const UPLOADS_DIR = path.join(__dirname, '../../uploads/images');
+const UPLOADS_DIR = Constants.FOLDERS.FOLDER_DATA_IMAGES;
 
 // Ensure uploads/images directory exists
 if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  } catch (err) {
+    console.warn(`Could not create images folder ${UPLOADS_DIR}: ${err.message}`);
+  }
 }
 
 /**
