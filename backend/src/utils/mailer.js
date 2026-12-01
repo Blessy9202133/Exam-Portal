@@ -43,7 +43,7 @@ const getTransporter = () => {
   return transporter;
 };
 
-// In-Memory Background Email Queue Service (Matching WFMS architecture)
+// In-Memory Background Email Queue Service
 const emailQueue = [];
 let isProcessingQueue = false;
 
