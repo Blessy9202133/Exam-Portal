@@ -12,11 +12,15 @@ export class AdminService {
 
   constructor(private http: HttpClient, private authService: AuthService) {}
 
-  private getAuthHeaders(): HttpHeaders {
+  private getAuthHeaders(questionBankPassword?: string): HttpHeaders {
     const token = this.authService.getToken();
-    return new HttpHeaders({
+    const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
-    });
+    };
+    if (questionBankPassword) {
+      headers['X-Question-Bank-Password'] = questionBankPassword;
+    }
+    return new HttpHeaders(headers);
   }
 
   getStats(): Observable<any> {
@@ -27,41 +31,51 @@ export class AdminService {
     return this.http.get<any[]>(`${this.apiUrl}/attempts`, { headers: this.getAuthHeaders() });
   }
 
-  downloadExcelTemplate(department: string = 'I&C'): Observable<Blob> {
-    const token = this.authService.getToken();
+  verifyQuestionBankPassword(questionBankPassword: string): Observable<any> {
+    return this.http.post<any>(
+      `${this.apiUrl}/question-bank/verify-password`,
+      {},
+      { headers: this.getAuthHeaders(questionBankPassword) }
+    );
+  }
+
+  downloadExcelTemplate(department: string = 'I&C', questionBankPassword: string = ''): Observable<Blob> {
     const encodedDept = encodeURIComponent(department);
     return this.http.get(`${this.apiUrl}/template/excel?department=${encodedDept}`, {
-      headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      headers: this.getAuthHeaders(questionBankPassword),
       responseType: 'blob',
     });
   }
 
-  downloadWordTemplate(department: string = 'I&C'): Observable<Blob> {
-    const token = this.authService.getToken();
+  downloadWordTemplate(department: string = 'I&C', questionBankPassword: string = ''): Observable<Blob> {
     const encodedDept = encodeURIComponent(department);
     return this.http.get(`${this.apiUrl}/template/word?department=${encodedDept}`, {
-      headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      headers: this.getAuthHeaders(questionBankPassword),
       responseType: 'blob',
     });
   }
 
-  exportQuestionsData(department: string = 'I&C'): Observable<Blob> {
-    const token = this.authService.getToken();
+  exportQuestionsData(department: string = 'I&C', questionBankPassword: string = ''): Observable<Blob> {
     const encodedDept = encodeURIComponent(department);
     return this.http.get(`${this.apiUrl}/export-questions?department=${encodedDept}`, {
-      headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      headers: this.getAuthHeaders(questionBankPassword),
       responseType: 'blob',
     });
   }
 
-  uploadTemplateFile(file: File, department: string, mode: 'REPLACE' | 'APPEND' = 'REPLACE'): Observable<any> {
+  uploadTemplateFile(
+    file: File,
+    department: string,
+    mode: 'REPLACE' | 'APPEND' = 'REPLACE',
+    questionBankPassword: string = ''
+  ): Observable<any> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('department', department);
     formData.append('mode', mode);
 
     return this.http.post<any>(`${this.apiUrl}/upload-template`, formData, {
-      headers: this.getAuthHeaders(),
+      headers: this.getAuthHeaders(questionBankPassword),
     });
   }
 

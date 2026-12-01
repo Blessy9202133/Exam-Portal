@@ -35,4 +35,16 @@ const requireAnyRole = (...roles) => {
   };
 };
 
-module.exports = { verifyToken, requireRole, requireAnyRole, JWT_SECRET };
+const verifyQuestionBankPassword = (req, res, next) => {
+  const provided = String(
+    req.headers['x-question-bank-password'] || req.query.questionBankPassword || ''
+  ).trim();
+  const expected = (process.env.QUESTION_BANK_PASSWORD || process.env.ADMIN_PASSWORD || 'admin').trim();
+
+  if (!provided || provided !== expected) {
+    return res.status(403).json({ message: 'Invalid Question Bank password. Access denied.' });
+  }
+  next();
+};
+
+module.exports = { verifyToken, requireRole, requireAnyRole, verifyQuestionBankPassword, JWT_SECRET };

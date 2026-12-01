@@ -19,7 +19,7 @@ const {
   grantReattempt,
   revokeExamLink,
 } = require('../controllers/adminController');
-const { verifyToken, requireRole, requireAnyRole } = require('../middleware/auth');
+const { verifyToken, requireRole, requireAnyRole, verifyQuestionBankPassword } = require('../middleware/auth');
 
 // Configure multer memory storage for file uploads
 const upload = multer({ storage: multer.memoryStorage() });
@@ -30,14 +30,19 @@ router.use(requireAnyRole('ADMIN', 'SUPER_ADMIN', 'HOD'));
 router.get('/stats', getStats);
 router.get('/attempts', getAllAttempts);
 
-// Template Download & Data Export Routes for Department Managers
-router.get('/template/excel', getExcelTemplate);
-router.get('/template/word', getWordTemplate);
-router.get('/export-questions', exportQuestionsData);
+// Question Bank Password Verification Endpoint
+router.post('/question-bank/verify-password', verifyQuestionBankPassword, (req, res) => {
+  res.json({ verified: true, message: 'Question Bank password verified.' });
+});
 
-// Template Upload / Re-upload Route (.xlsx or .docx)
-router.post('/upload-template', upload.single('file'), uploadQuestionsFile);
-router.post('/upload-word', upload.single('file'), uploadQuestionsFile);
+// Template Download & Data Export Routes for Department Managers (password-protected)
+router.get('/template/excel', verifyQuestionBankPassword, getExcelTemplate);
+router.get('/template/word', verifyQuestionBankPassword, getWordTemplate);
+router.get('/export-questions', verifyQuestionBankPassword, exportQuestionsData);
+
+// Template Upload / Re-upload Route (.xlsx or .docx) (password-protected)
+router.post('/upload-template', verifyQuestionBankPassword, upload.single('file'), uploadQuestionsFile);
+router.post('/upload-word', verifyQuestionBankPassword, upload.single('file'), uploadQuestionsFile);
 
 // Employee Profile & User Management Routes (Restricted strictly to Master ADMIN)
 router.get('/employees', requireRole('ADMIN'), getEmployees);

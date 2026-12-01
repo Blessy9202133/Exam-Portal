@@ -20,7 +20,7 @@ module.exports = {
         origin: true,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-        allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-App-Module'],
+        allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-App-Module', 'X-Question-Bank-Password'],
         exposedHeaders: ['Content-Disposition'],
       })
     );

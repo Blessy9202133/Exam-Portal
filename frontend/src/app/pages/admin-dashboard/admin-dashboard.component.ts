@@ -768,6 +768,69 @@ import { AuthService } from '../../services/auth.service';
       </div>
     </div>
 
+    <!-- Question Bank Password Modal -->
+    <div class="modal fade show d-block bg-dark bg-opacity-50" tabIndex="-1" *ngIf="showQbPasswordModal" style="z-index: 1065;">
+      <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+          <div class="modal-header bg-dark text-white py-3 px-4 rounded-top-4">
+            <h5 class="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
+              <i class="bi bi-shield-lock-fill text-warning fs-5"></i>
+              Question Bank Password
+            </h5>
+            <button type="button" class="btn-close btn-close-white" (click)="closeQbPasswordModal()"></button>
+          </div>
+          <div class="modal-body p-4">
+            <p class="small text-muted mb-3">
+              Enter the Question Bank password to
+              <strong class="text-dark">{{ getPendingQbActionLabel() }}</strong>
+              for <span class="badge bg-primary-subtle text-primary">{{ pendingQbAction?.dept }}</span>.
+            </p>
+
+            <div *ngIf="qbPasswordErr" class="alert alert-danger py-2 px-3 small mb-3">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ qbPasswordErr }}
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-semibold small">Password</label>
+              <div class="input-group input-group-sm">
+                <input
+                  [type]="showQbPasswordText ? 'text' : 'password'"
+                  class="form-control"
+                  [(ngModel)]="qbPasswordInput"
+                  placeholder="Enter Question Bank password"
+                  autocomplete="new-password"
+                  (keyup.enter)="confirmQbPassword()"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary"
+                  (click)="showQbPasswordText = !showQbPasswordText"
+                  title="Show/Hide Password"
+                >
+                  <i class="bi" [ngClass]="showQbPasswordText ? 'bi-eye-slash' : 'bi-eye'"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm px-3" (click)="closeQbPasswordModal()">
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm px-3 fw-bold"
+                [disabled]="isVerifyingQbPassword || !qbPasswordInput.trim()"
+                (click)="confirmQbPassword()"
+              >
+                <span *ngIf="isVerifyingQbPassword" class="spinner-border spinner-border-sm me-1"></span>
+                <span>{{ isVerifyingQbPassword ? 'Verifying...' : 'Unlock' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Upload Question File Modal -->
     <div class="modal fade show d-block bg-dark bg-opacity-50" tabIndex="-1" *ngIf="showUploadModal" style="z-index: 1055;">
       <div class="modal-dialog modal-dialog-centered">
@@ -1358,6 +1421,15 @@ export class AdminDashboardComponent implements OnInit {
   uploadErrMsg = '';
   showUploadModal = false;
 
+  // Question Bank Password Protection State
+  showQbPasswordModal = false;
+  qbPasswordInput = '';
+  qbPasswordErr = '';
+  isVerifyingQbPassword = false;
+  showQbPasswordText = false;
+  verifiedQbPassword = '';
+  pendingQbAction: { type: 'UPLOAD' | 'EXPORT' | 'EXCEL_TEMPLATE' | 'WORD_TEMPLATE'; dept: string } | null = null;
+
   // Bulk Employee Excel Upload State
   showEmpUploadModal = false;
   selectedEmpFile: File | null = null;
@@ -1442,11 +1514,79 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   openUploadModal(dept: string): void {
-    this.selectedDepartment = this.isSuperAdminOrHod ? this.hodDepartment : dept;
-    this.selectedFile = null;
-    this.uploadSuccessMsg = '';
-    this.uploadErrMsg = '';
-    this.showUploadModal = true;
+    const targetDept = this.isSuperAdminOrHod ? this.hodDepartment : dept;
+    this.requestQbPassword('UPLOAD', targetDept);
+  }
+
+  requestQbPassword(type: 'UPLOAD' | 'EXPORT' | 'EXCEL_TEMPLATE' | 'WORD_TEMPLATE', dept: string): void {
+    this.pendingQbAction = { type, dept };
+    this.qbPasswordInput = '';
+    this.qbPasswordErr = '';
+    this.showQbPasswordText = false;
+    this.isVerifyingQbPassword = false;
+    this.showQbPasswordModal = true;
+  }
+
+  closeQbPasswordModal(): void {
+    this.showQbPasswordModal = false;
+    this.qbPasswordInput = '';
+    this.qbPasswordErr = '';
+    this.pendingQbAction = null;
+  }
+
+  getPendingQbActionLabel(): string {
+    switch (this.pendingQbAction?.type) {
+      case 'UPLOAD':
+        return 'upload questions';
+      case 'EXPORT':
+        return 'export active questions';
+      case 'EXCEL_TEMPLATE':
+        return 'download Excel template';
+      case 'WORD_TEMPLATE':
+        return 'download Word template';
+      default:
+        return 'access question bank';
+    }
+  }
+
+  confirmQbPassword(): void {
+    const password = this.qbPasswordInput.trim();
+    if (!password || !this.pendingQbAction) return;
+
+    this.isVerifyingQbPassword = true;
+    this.qbPasswordErr = '';
+
+    this.adminService.verifyQuestionBankPassword(password).subscribe({
+      next: () => {
+        this.isVerifyingQbPassword = false;
+        this.verifiedQbPassword = password;
+        const action = this.pendingQbAction;
+        this.showQbPasswordModal = false;
+        this.qbPasswordInput = '';
+        this.pendingQbAction = null;
+
+        if (!action) return;
+        if (action.type === 'UPLOAD') {
+          this.selectedDepartment = action.dept;
+          this.selectedFile = null;
+          this.uploadSuccessMsg = '';
+          this.uploadErrMsg = '';
+          this.showUploadModal = true;
+        } else if (action.type === 'EXPORT') {
+          this.executeExportActiveQuestions(action.dept, password);
+        } else if (action.type === 'EXCEL_TEMPLATE') {
+          this.executeDownloadExcelTemplate(action.dept, password);
+        } else if (action.type === 'WORD_TEMPLATE') {
+          this.executeDownloadWordTemplate(action.dept, password);
+        }
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.isVerifyingQbPassword = false;
+        this.qbPasswordErr = err.error?.message || 'Invalid Question Bank password. Access denied.';
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   goToLogin(): void {
@@ -1599,7 +1739,11 @@ export class AdminDashboardComponent implements OnInit {
 
   exportActiveQuestions(dept?: string): void {
     const targetDept = dept || this.selectedDepartment;
-    this.adminService.exportQuestionsData(targetDept).subscribe({
+    this.requestQbPassword('EXPORT', targetDept);
+  }
+
+  private executeExportActiveQuestions(targetDept: string, password: string): void {
+    this.adminService.exportQuestionsData(targetDept, password).subscribe({
       next: (blob) => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1609,13 +1753,17 @@ export class AdminDashboardComponent implements OnInit {
         a.click();
         window.URL.revokeObjectURL(url);
       },
-      error: () => alert('Failed to export active question data. Make sure you are logged in as Admin.'),
+      error: () => alert('Failed to export active question data. Invalid Question Bank password or session expired.'),
     });
   }
 
   downloadExcelTemplate(dept?: string): void {
     const targetDept = dept || this.selectedDepartment;
-    this.adminService.downloadExcelTemplate(targetDept).subscribe({
+    this.requestQbPassword('EXCEL_TEMPLATE', targetDept);
+  }
+
+  private executeDownloadExcelTemplate(targetDept: string, password: string): void {
+    this.adminService.downloadExcelTemplate(targetDept, password).subscribe({
       next: (blob) => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1625,13 +1773,17 @@ export class AdminDashboardComponent implements OnInit {
         a.click();
         window.URL.revokeObjectURL(url);
       },
-      error: () => alert('Failed to download Excel template. Make sure you are logged in as Admin.'),
+      error: () => alert('Failed to download Excel template. Invalid Question Bank password or session expired.'),
     });
   }
 
   downloadWordTemplate(dept?: string): void {
     const targetDept = dept || this.selectedDepartment;
-    this.adminService.downloadWordTemplate(targetDept).subscribe({
+    this.requestQbPassword('WORD_TEMPLATE', targetDept);
+  }
+
+  private executeDownloadWordTemplate(targetDept: string, password: string): void {
+    this.adminService.downloadWordTemplate(targetDept, password).subscribe({
       next: (blob) => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1641,7 +1793,7 @@ export class AdminDashboardComponent implements OnInit {
         a.click();
         window.URL.revokeObjectURL(url);
       },
-      error: () => alert('Failed to download Word template. Make sure you are logged in as Admin.'),
+      error: () => alert('Failed to download Word template. Invalid Question Bank password or session expired.'),
     });
   }
 
@@ -1663,21 +1815,23 @@ export class AdminDashboardComponent implements OnInit {
     this.uploadSuccessMsg = '';
     this.uploadErrMsg = '';
 
-    this.adminService.uploadTemplateFile(this.selectedFile, this.selectedDepartment, this.uploadMode).subscribe({
-      next: (res) => {
-        this.isUploading = false;
-        this.uploadSuccessMsg = res.message;
-        this.selectedFile = null;
-        this.refreshDashboardData();
-        setTimeout(() => {
-          this.showUploadModal = false;
-        }, 1500);
-      },
-      error: (err) => {
-        this.isUploading = false;
-        this.uploadErrMsg = err.error?.message || 'Error processing template file. Check format.';
-      },
-    });
+    this.adminService
+      .uploadTemplateFile(this.selectedFile, this.selectedDepartment, this.uploadMode, this.verifiedQbPassword)
+      .subscribe({
+        next: (res) => {
+          this.isUploading = false;
+          this.uploadSuccessMsg = res.message;
+          this.selectedFile = null;
+          this.refreshDashboardData();
+          setTimeout(() => {
+            this.showUploadModal = false;
+          }, 1500);
+        },
+        error: (err) => {
+          this.isUploading = false;
+          this.uploadErrMsg = err.error?.message || 'Error processing template file. Check format.';
+        },
+      });
   }
 
   openEmpUploadModal(): void {
