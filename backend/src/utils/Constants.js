@@ -9,5 +9,6 @@ module.exports = {
     FOLDER_DATA_IMAGES: path.join(FOLDER_ROOT, 'images'),
     FOLDER_DATA_LOGS: path.join(FOLDER_ROOT, 'logs'),
     FOLDER_DATA_BACKUP: path.join(FOLDER_ROOT, 'backups'),
+    FOLDER_DATA_CERTIFICATES: path.join(FOLDER_ROOT, 'certificates'),
   },
 };
