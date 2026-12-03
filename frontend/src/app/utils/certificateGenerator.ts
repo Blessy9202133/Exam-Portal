@@ -61,13 +61,9 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   // Header Title
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 34px Inter, Arial, sans-serif';
+  ctx.font = 'bold 36px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('HBL ASSESSMENT & COMPETENCY PORTAL', width / 2 + 40, 108);
-
-  ctx.fillStyle = '#b48222';
-  ctx.font = 'bold 18px Inter, Arial, sans-serif';
-  ctx.fillText('OFFICIAL CERTIFICATE OF COMPETENCY', width / 2 + 40, 142);
+  ctx.fillText('HBL ASSESSMENT PORTAL', width / 2 + 40, 120);
 
   // Header bottom accent bar
   ctx.fillStyle = '#0d2b52';
@@ -75,16 +71,16 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   // Certificate Title
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 48px Georgia, serif';
+  ctx.font = 'bold 52px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Certificate of Achievement', width / 2 - 90, 265);
+  ctx.fillText('CERTIFICATE', width / 2 - 90, 265);
 
   // Divider line under title
   ctx.strokeStyle = '#c99b3b';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 330, 286);
-  ctx.lineTo(width / 2 + 150, 286);
+  ctx.moveTo(width / 2 - 270, 286);
+  ctx.lineTo(width / 2 + 90, 286);
   ctx.stroke();
 
   // Employee Photo Frame on Right Side
