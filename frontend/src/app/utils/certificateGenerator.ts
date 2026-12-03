@@ -63,7 +63,7 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ctx.fillStyle = '#0d2b52';
   ctx.font = 'bold 36px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('HBL ASSESSMENT PORTAL', width / 2 + 40, 120);
+  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', width / 2 + 40, 120);
 
   // Header bottom accent bar
   ctx.fillStyle = '#0d2b52';
