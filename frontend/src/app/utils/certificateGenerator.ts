@@ -61,33 +61,19 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   // Header Title
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 36px Inter, Arial, sans-serif';
+  ctx.font = 'bold 40px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', width / 2 + 40, 120);
+  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', width / 2 + 20, 122);
 
   // Header bottom accent bar
   ctx.fillStyle = '#0d2b52';
   ctx.fillRect(68, 172, width - 136, 4);
 
-  // Certificate Title
-  ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 52px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('CERTIFICATE', width / 2 - 90, 265);
-
-  // Divider line under title
-  ctx.strokeStyle = '#c99b3b';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(width / 2 - 270, 286);
-  ctx.lineTo(width / 2 + 90, 286);
-  ctx.stroke();
-
   // Employee Photo Frame on Right Side
-  const photoX = 1090;
-  const photoY = 235;
-  const photoW = 200;
-  const photoH = 240;
+  const photoX = 1070;
+  const photoY = 250;
+  const photoW = 210;
+  const photoH = 250;
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(photoX - 8, photoY - 8, photoW + 16, photoH + 16);
@@ -115,51 +101,47 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
     ctx.fillText('CANDIDATE PHOTO', photoX + photoW / 2, photoY + photoH / 2);
   }
 
-  // Main Body Text (left/center-aligned in content area)
+  // Main Body Text (centered in left/main content area)
   const textCenterX = 560;
   ctx.textAlign = 'center';
 
   ctx.fillStyle = '#555555';
-  ctx.font = 'italic 24px Georgia, serif';
-  ctx.fillText('This is proudly presented to', textCenterX, 355);
+  ctx.font = 'italic 25px Georgia, serif';
+  ctx.fillText('This is proudly presented to', textCenterX, 280);
 
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 42px Inter, Arial, sans-serif';
-  ctx.fillText(String(attempt?.employeeName || 'Candidate').toUpperCase(), textCenterX, 420);
+  ctx.font = 'bold 44px Inter, Arial, sans-serif';
+  ctx.fillText(String(attempt?.employeeName || 'Candidate').toUpperCase(), textCenterX, 350);
 
   ctx.fillStyle = '#495057';
-  ctx.font = 'bold 21px Inter, Arial, sans-serif';
-  ctx.fillText(`Employee ID: ${attempt?.employeeId || '-'}`, textCenterX, 462);
+  ctx.font = 'bold 22px Inter, Arial, sans-serif';
+  ctx.fillText(`Employee ID: ${attempt?.employeeId || '-'}`, textCenterX, 396);
 
   ctx.fillStyle = '#333333';
-  ctx.font = '23px Inter, Arial, sans-serif';
+  ctx.font = '24px Inter, Arial, sans-serif';
   ctx.fillText(
     `for successfully completing the Online Competency Assessment in`,
     textCenterX,
-    530
+    475
   );
 
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 28px Inter, Arial, sans-serif';
-  ctx.fillText(
-    `${attempt?.department || '-'}  |  Level ${attempt?.level || '-'}`,
-    textCenterX,
-    576
-  );
+  ctx.font = 'bold 30px Inter, Arial, sans-serif';
+  ctx.fillText(`${attempt?.department || '-'}`, textCenterX, 525);
 
   // Score Box
   ctx.fillStyle = '#f1f5f9';
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 2;
-  ctx.fillRect(280, 620, 560, 82);
-  ctx.strokeRect(280, 620, 560, 82);
+  ctx.fillRect(280, 580, 560, 82);
+  ctx.strokeRect(280, 580, 560, 82);
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 24px Inter, Arial, sans-serif';
   ctx.fillText(
     `Score: ${attempt?.score ?? 0} / ${attempt?.totalQuestions ?? 25}   (${attempt?.percentage ?? 0}%)   •   ${attempt?.status || 'PASSED'}`,
-    560,
-    669
+    textCenterX,
+    629
   );
 
   // Footer Signatures & Metadata
