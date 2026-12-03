@@ -16,6 +16,9 @@ bazel-out/
 !.env.example
 backend/.env
 
+# Uploaded media
+backend/uploads/
+
 # Temporary / OS
 .DS_Store
 Thumbs.db
