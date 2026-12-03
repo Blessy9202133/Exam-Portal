@@ -253,7 +253,8 @@ const submitExam = async (req, res) => {
 
     const totalQuestions = detailedAnswers.length;
     const percentage = totalQuestions > 0 ? (totalScore / totalQuestions) * 100 : 0;
-    const status = percentage >= 60 ? 'PASSED' : 'FAILED';
+    const passPercentage = Number(process.env.PASS_PERCENTAGE || 40);
+    const status = percentage >= passPercentage ? 'PASSED' : 'FAILED';
 
     const examAttempt = new ExamAttempt({
       employee: employee._id,
