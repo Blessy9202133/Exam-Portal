@@ -110,11 +110,6 @@ const getStats = async (req, res) => {
 
       const reporteeDepts = await Employee.distinct('department', empFilter);
       const deptSet = new Set([userDept, ...reporteeDepts].filter(Boolean));
-      if ([...deptSet].some((d) => String(d).toUpperCase().startsWith('PROJECT QC'))) {
-        deptSet.add('PROJECT QC');
-        deptSet.add('PROJECT QC ONBOARD');
-        deptSet.add('PROJECT QC WAYSIDE');
-      }
       departments = [...deptSet].sort();
       qFilter = { department: { $in: departments } };
     } else {
