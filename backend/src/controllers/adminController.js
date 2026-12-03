@@ -108,8 +108,11 @@ const getStats = async (req, res) => {
         attemptFilter.department = userDept;
       }
 
-      const reporteeDepts = await Employee.distinct('department', empFilter);
-      const deptSet = new Set([userDept, ...reporteeDepts].filter(Boolean));
+      const [reporteeDepts, mgrDoc] = await Promise.all([
+        Employee.distinct('department', empFilter),
+        Employee.findOne({ employeeId: req.user.employeeId }).select('managedDepartments'),
+      ]);
+      const deptSet = new Set([userDept, ...reporteeDepts, ...(mgrDoc?.managedDepartments || [])].filter(Boolean));
       departments = [...deptSet].sort();
       qFilter = { department: { $in: departments } };
     } else {
@@ -210,13 +213,11 @@ const uploadQuestionsFile = async (req, res) => {
       const reporteeFilter = orConditions.length > 0
         ? { $or: orConditions, employeeId: { $ne: req.user.employeeId } }
         : { department: req.user.department };
-      const reporteeDepts = await Employee.distinct('department', reporteeFilter);
-      const allowedDepts = new Set([req.user.department, ...reporteeDepts].filter(Boolean));
-      if ([...allowedDepts].some((d) => String(d).toUpperCase().startsWith('PROJECT QC'))) {
-        allowedDepts.add('PROJECT QC');
-        allowedDepts.add('PROJECT QC ONBOARD');
-        allowedDepts.add('PROJECT QC WAYSIDE');
-      }
+      const [reporteeDepts, mgrDoc] = await Promise.all([
+        Employee.distinct('department', reporteeFilter),
+        Employee.findOne({ employeeId: req.user.employeeId }).select('managedDepartments'),
+      ]);
+      const allowedDepts = new Set([req.user.department, ...reporteeDepts, ...(mgrDoc?.managedDepartments || [])].filter(Boolean));
       if (!allowedDepts.has(targetDepartment)) {
         targetDepartment = req.user.department;
       }
@@ -373,6 +374,7 @@ const updateEmployee = async (req, res) => {
       mobilePhone,
       reportingManager,
       reportingManagerId,
+      managedDepartments,
       role,
       password,
     } = req.body;
@@ -402,6 +404,9 @@ const updateEmployee = async (req, res) => {
     if (mobilePhone !== undefined) emp.mobilePhone = mobilePhone ? mobilePhone.trim() : '';
     if (reportingManager !== undefined) emp.reportingManager = reportingManager ? reportingManager.trim() : '';
     if (reportingManagerId !== undefined) emp.reportingManagerId = reportingManagerId ? reportingManagerId.trim().toUpperCase() : '';
+    if (Array.isArray(managedDepartments)) {
+      emp.managedDepartments = [...new Set(managedDepartments.map((d) => String(d).trim().toUpperCase()).filter(Boolean))];
+    }
 
     // Guard Primary Admin from being demoted from ADMIN
     if (emp.employeeId === PRIMARY_ADMIN_ID && role && role !== 'ADMIN') {

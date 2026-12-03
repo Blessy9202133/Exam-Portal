@@ -1017,6 +1017,25 @@ import { AuthService } from '../../services/auth.service';
                   </select>
                 </div>
 
+                <div class="col-12" *ngIf="editingEmployee.role === 'SUPER_ADMIN' || editingEmployee.role === 'HOD'">
+                  <label class="form-label fw-semibold small mb-1 text-dark">Additional Question Bank Categories (Optional)</label>
+                  <div class="d-flex flex-wrap gap-2 p-2.5 border rounded-3 bg-light">
+                    <label
+                      class="form-check form-check-inline mb-0 small"
+                      *ngFor="let d of stats?.deptStats"
+                      [hidden]="d.department === editingEmployee.department"
+                    >
+                      <input
+                        class="form-check-input"
+                        type="checkbox"
+                        [checked]="isManagedDept(d.department)"
+                        (change)="toggleManagedDept(d.department, $event)"
+                      />
+                      <span class="form-check-label">{{ d.department }}</span>
+                    </label>
+                  </div>
+                </div>
+
                 <div class="col-12">
                   <label class="form-label fw-semibold small mb-1 text-dark">Reset Password (Optional)</label>
                   <input type="password" class="form-control form-control-sm" [(ngModel)]="editingEmployee.newPassword" name="editPassword" autocomplete="new-password" />
@@ -1668,12 +1687,31 @@ export class AdminDashboardComponent implements OnInit {
       mobilePhone: emp.mobilePhone || '',
       reportingManager: emp.reportingManager || '',
       reportingManagerId: emp.reportingManagerId || '',
+      managedDepartments: Array.isArray(emp.managedDepartments) ? [...emp.managedDepartments] : [],
       role: emp.role || 'EMPLOYEE',
       newPassword: '',
     };
     this.editUserSuccess = '';
     this.editUserErr = '';
     this.showEditUserModal = true;
+  }
+
+  isManagedDept(dept: string): boolean {
+    return Array.isArray(this.editingEmployee?.managedDepartments) && this.editingEmployee.managedDepartments.includes(dept);
+  }
+
+  toggleManagedDept(dept: string, event: any): void {
+    if (!this.editingEmployee) return;
+    if (!Array.isArray(this.editingEmployee.managedDepartments)) {
+      this.editingEmployee.managedDepartments = [];
+    }
+    if (event.target.checked) {
+      if (!this.editingEmployee.managedDepartments.includes(dept)) {
+        this.editingEmployee.managedDepartments.push(dept);
+      }
+    } else {
+      this.editingEmployee.managedDepartments = this.editingEmployee.managedDepartments.filter((d: string) => d !== dept);
+    }
   }
 
   onSaveEditUser(): void {
@@ -1695,6 +1733,7 @@ export class AdminDashboardComponent implements OnInit {
       mobilePhone: this.editingEmployee.mobilePhone,
       reportingManager: this.editingEmployee.reportingManager,
       reportingManagerId: this.editingEmployee.reportingManagerId,
+      managedDepartments: this.editingEmployee.managedDepartments || [],
       role: this.editingEmployee.role,
     };
     if (this.editingEmployee.newPassword && this.editingEmployee.newPassword.trim()) {
