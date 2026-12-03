@@ -759,7 +759,10 @@ import { AuthService } from '../../services/auth.service';
                   </td>
                   <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
                   <td class="pe-3 text-end">
-                    <div class="d-inline-flex align-items-center gap-1">
+                    <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">
+                      Not Eligible
+                    </span>
+                    <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1">
                       <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                         <i class="bi bi-patch-check-fill me-1"></i>Approved
                       </span>

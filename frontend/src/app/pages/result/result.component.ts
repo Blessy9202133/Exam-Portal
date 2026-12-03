@@ -51,7 +51,7 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
       </div>
 
       <!-- Certificate Approval & Download Bar -->
-      <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white d-flex flex-md-row align-items-md-center justify-content-between gap-3">
+      <div *ngIf="attempt.status === 'PASSED'" class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white d-flex flex-md-row align-items-md-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
           <div class="bg-warning bg-opacity-15 text-warning-emphasis rounded-circle p-2.5 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
             <i class="bi bi-award-fill fs-4"></i>

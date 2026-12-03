@@ -45,10 +45,6 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ctx.lineWidth = 3;
   ctx.strokeRect(46, 46, width - 92, height - 92);
 
-  // Header Banner
-  ctx.fillStyle = '#0d2b52';
-  ctx.fillRect(48, 48, width - 96, 130);
-
   // Load HBL Logo & Employee Photo
   const [logoImg, photoImg] = await Promise.all([
     loadImage('hbl_logo.jpg'),
@@ -56,20 +52,26 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ]);
 
   if (logoImg) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(78, 70, 150, 86);
-    ctx.drawImage(logoImg, 84, 76, 138, 74);
+    // Draw logo cleanly on matching light background (no white box)
+    const maxLogoH = 74;
+    const ratio = logoImg.width / (logoImg.height || 1);
+    const drawW = maxLogoH * ratio;
+    ctx.drawImage(logoImg, 84, 72, drawW, maxLogoH);
   }
 
   // Header Title
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#0d2b52';
   ctx.font = 'bold 34px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('HBL ASSESSMENT & COMPETENCY PORTAL', width / 2 + 40, 108);
 
-  ctx.fillStyle = '#e8c468';
+  ctx.fillStyle = '#b48222';
   ctx.font = 'bold 18px Inter, Arial, sans-serif';
-  ctx.fillText('OFFICIAL CERTIFICATE OF COMPETENCY', width / 2 + 40, 144);
+  ctx.fillText('OFFICIAL CERTIFICATE OF COMPETENCY', width / 2 + 40, 142);
+
+  // Header bottom accent bar
+  ctx.fillStyle = '#0d2b52';
+  ctx.fillRect(68, 172, width - 136, 4);
 
   // Certificate Title
   ctx.fillStyle = '#0d2b52';

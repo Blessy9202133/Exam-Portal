@@ -857,6 +857,9 @@ const setCertificateApproval = async (req, res) => {
     }
 
     const approved = typeof req.body?.approved === 'boolean' ? req.body.approved : !attempt.certificateApproved;
+    if (approved && attempt.status !== 'PASSED') {
+      return res.status(400).json({ message: 'Certificate can only be approved for PASSED attempts.' });
+    }
     attempt.certificateApproved = approved;
     attempt.certificateApprovedBy = approved ? (req.user.name || req.user.employeeId || 'Admin') : '';
     attempt.certificateApprovedAt = approved ? new Date() : null;
