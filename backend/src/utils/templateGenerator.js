@@ -78,8 +78,26 @@ const generateWordTemplate = async (department = 'I&C') => {
           }),
           new Paragraph({
             text: '4. Pictures/Diagrams: Simply copy & paste any picture directly under the question line! The server automatically stores the image during upload.',
-            spacing: { after: 200 },
+            spacing: { after: 150 },
           }),
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: 'Sample Question Format (Write your questions below the dashed line):',
+                bold: true,
+                size: 22,
+              }),
+            ],
+            spacing: { after: 80 },
+          }),
+          new Paragraph({ text: '[Difficulty: EASY] [Type: MCQ] [Marks: 1]', spacing: { after: 30 } }),
+          new Paragraph({ text: 'Q1. Your question text here?', spacing: { after: 30 } }),
+          new Paragraph({ text: 'A. First option', spacing: { after: 30 } }),
+          new Paragraph({ text: 'B. Second option', spacing: { after: 30 } }),
+          new Paragraph({ text: 'C. Third option', spacing: { after: 30 } }),
+          new Paragraph({ text: 'D. Fourth option', spacing: { after: 30 } }),
+          new Paragraph({ text: 'Answer: B', spacing: { after: 30 } }),
+          new Paragraph({ text: 'Explanation: Optional explanation here.', spacing: { after: 150 } }),
           new Paragraph({ text: '------------------------------------------------------------', spacing: { after: 300 } }),
         ],
       },

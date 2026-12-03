@@ -43,9 +43,12 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
   let currentMarks = 1;
 
   let currentQ = null;
+  let inTemplateHeaderSample = false;
 
   const saveCurrentQuestion = () => {
     if (currentQ && currentQ.questionText) {
+      const qIndex = questions.length + 1;
+      const qPreview = currentQ.questionText.replace(/<[^>]*>/g, '').trim().slice(0, 50);
       const qType = currentQ.questionType || 'MCQ';
       let options = [];
       let correctOptionIndex = 0;
@@ -54,23 +57,35 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
 
       if (qType === 'FILL_BLANK') {
         options = [];
-        if (!correctTextAnswer && currentQ.options.length > 0) {
-          correctTextAnswer = currentQ.options[0];
+        if (!correctTextAnswer) {
+          throw new Error(
+            `Invalid Word format at Question ${qIndex} ("${qPreview}..."): Missing "Answer: <text>" for FILL_BLANK question.`
+          );
         }
       } else {
         options = [...currentQ.options];
-        while (options.length < 4) {
-          options.push(`Option ${options.length + 1}`);
+        if (options.length < 4) {
+          throw new Error(
+            `Invalid Word format at Question ${qIndex} ("${qPreview}..."): Found ${options.length} option(s). All 4 options (A, B, C, D) are required.`
+          );
         }
         options = options.slice(0, 4);
 
         if (qType === 'MULTIPLE') {
-          correctOptions = currentQ.correctOptions && currentQ.correctOptions.length > 0
-            ? currentQ.correctOptions
-            : [currentQ.correctOptionIndex >= 0 ? currentQ.correctOptionIndex : 0];
+          if (!currentQ.correctOptions || currentQ.correctOptions.length === 0) {
+            throw new Error(
+              `Invalid Word format at Question ${qIndex} ("${qPreview}..."): Missing "Answer: A, C" line for MULTIPLE choice question.`
+            );
+          }
+          correctOptions = currentQ.correctOptions;
           correctOptionIndex = correctOptions[0];
         } else {
-          correctOptionIndex = currentQ.correctOptionIndex >= 0 ? currentQ.correctOptionIndex : 0;
+          if (currentQ.correctOptionIndex < 0 || currentQ.correctOptionIndex > 3) {
+            throw new Error(
+              `Invalid Word format at Question ${qIndex} ("${qPreview}..."): Missing valid "Answer: A/B/C/D" line.`
+            );
+          }
+          correctOptionIndex = currentQ.correctOptionIndex;
           correctOptions = [correctOptionIndex];
         }
       }
@@ -102,11 +117,19 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
     const imgMatch = rawLine.match(/<img[^>]+src=["']([^"']+)["']/i);
     const lineImageUrl = imgMatch ? imgMatch[1] : '';
 
-    // Skip template instruction lines at top of document
+    // Skip template instruction & header sample block at top of document
+    if (/^Sample Question Format/i.test(cleanLine)) {
+      inTemplateHeaderSample = true;
+      continue;
+    }
+    if (/^-{5,}/.test(cleanLine)) {
+      inTemplateHeaderSample = false;
+      continue;
+    }
     if (
+      inTemplateHeaderSample ||
       /^Instructions for/i.test(cleanLine) ||
       /DEPARTMENT QUESTION BANK TEMPLATE/i.test(cleanLine) ||
-      /^-{5,}/.test(cleanLine) ||
       /^[1-4]\.\s*(Department:|For MCQs|For Fill-in-the-Blanks|Pictures\/Diagrams)/i.test(cleanLine)
     ) {
       continue;
@@ -230,6 +253,13 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
   }
 
   saveCurrentQuestion();
+
+  if (questions.length === 0) {
+    throw new Error(
+      'Invalid Word format: No valid questions found. Please follow the template format ([Difficulty: EASY] [Type: MCQ] [Marks: 1], Q1. Question, A-D options, Answer: A/B/C/D) below the dashed line.'
+    );
+  }
+
   return questions;
 };
 

@@ -255,6 +255,9 @@ const uploadQuestionsFile = async (req, res) => {
     });
   } catch (error) {
     console.error('File upload error:', error);
+    if (error.message && error.message.startsWith('Invalid Word format')) {
+      return res.status(400).json({ message: error.message });
+    }
     res.status(500).json({ message: 'Failed to process template file', error: error.message });
   }
 };
