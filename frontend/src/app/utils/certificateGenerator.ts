@@ -61,9 +61,9 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   // Header Title
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 40px Georgia, serif';
+  ctx.font = 'bold 44px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', width / 2 + 20, 122);
+  ctx.fillText('CERTIFICATE', width / 2 + 20, 124);
 
   // Header bottom accent bar
   ctx.fillStyle = '#0d2b52';
