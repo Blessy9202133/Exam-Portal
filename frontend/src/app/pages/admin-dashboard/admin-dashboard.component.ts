@@ -573,9 +573,9 @@ import { AuthService } from '../../services/auth.service';
                 </button>
               </div>
 
-              <!-- Department Filter: Full Admin sees all; HOD sees their department badge -->
-              <select class="form-select form-select-sm" [(ngModel)]="examAccessDeptFilter" style="width: 180px;" *ngIf="isFullAdmin">
-                <option value="">All Departments</option>
+              <!-- Department / Category Filter -->
+              <select class="form-select form-select-sm" [(ngModel)]="examAccessDeptFilter" style="width: 210px;" *ngIf="isFullAdmin || (stats?.deptStats?.length > 1)">
+                <option value="">All Departments / Categories</option>
                 <option *ngFor="let d of stats?.deptStats" [value]="d.department">{{ d.department }}</option>
               </select>
               <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1.5 fw-bold" *ngIf="isSuperAdminOrHod">
@@ -1331,10 +1331,6 @@ export class AdminDashboardComponent implements OnInit {
 
   get filteredDeptStats(): any[] {
     if (!this.stats?.deptStats) return [];
-    if (this.isSuperAdminOrHod) {
-      const hodDept = (this.hodDepartment || '').toUpperCase();
-      return this.stats.deptStats.filter((d: any) => d.department.toUpperCase() === hodDept);
-    }
     return this.stats.deptStats.filter((d: any) => {
       const term = this.deptSearchTerm.toLowerCase().trim();
       const matchesSearch = !term || d.department.toLowerCase().includes(term);
@@ -1514,7 +1510,7 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   openUploadModal(dept: string): void {
-    const targetDept = this.isSuperAdminOrHod ? this.hodDepartment : dept;
+    const targetDept = dept || this.hodDepartment;
     this.requestQbPassword('UPLOAD', targetDept);
   }
 

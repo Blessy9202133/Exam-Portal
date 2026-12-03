@@ -532,6 +532,8 @@ function normalizeDepartment(deptStr) {
   if (str.includes('PERFORMANCE') || str.includes('ANALYSIS') || str.includes('ANALYTICS')) return 'PERFORMANCE ANALYSIS';
   if (str === 'PRODUCTION QC' || str.includes('PROD QC')) return 'PRODUCTION QC';
   if (str === 'PRODUCTION') return 'PRODUCTION';
+  if (str.includes('ONBOARD') || str.includes('ON BOARD') || str.includes('ON-BOARD')) return 'PROJECT QC ONBOARD';
+  if (str.includes('WAYSIDE') || str.includes('WAY SIDE') || str.includes('WAY-SIDE')) return 'PROJECT QC WAYSIDE';
   if (str.includes('PROJECT QC') || str.includes('PROJECT QC-CLW')) return 'PROJECT QC';
   if (str === 'QC') return 'QC';
   if (str.includes('PROJECT ENGG') || str.includes('PROJECT ENGINEERING') || str.includes('PROJECT MANAGEMENT')) return 'PROJECT ENGG';

@@ -84,6 +84,8 @@ const getStats = async (req, res) => {
       'PRODUCTION QC',
       'PROJECT ENGG',
       'PROJECT QC',
+      'PROJECT QC ONBOARD',
+      'PROJECT QC WAYSIDE',
       'QC',
       'SERVICE',
     ];
@@ -94,9 +96,6 @@ const getStats = async (req, res) => {
     let attemptFilter = {};
 
     if (isSuperAdmin) {
-      departments = [userDept];
-      qFilter = { department: userDept };
-
       const orConditions = buildManagerReporteeFilter(req.user);
       if (orConditions.length > 0) {
         empFilter.$or = orConditions;
@@ -108,6 +107,16 @@ const getStats = async (req, res) => {
         empFilter.department = userDept;
         attemptFilter.department = userDept;
       }
+
+      const reporteeDepts = await Employee.distinct('department', empFilter);
+      const deptSet = new Set([userDept, ...reporteeDepts].filter(Boolean));
+      if ([...deptSet].some((d) => String(d).toUpperCase().startsWith('PROJECT QC'))) {
+        deptSet.add('PROJECT QC');
+        deptSet.add('PROJECT QC ONBOARD');
+        deptSet.add('PROJECT QC WAYSIDE');
+      }
+      departments = [...deptSet].sort();
+      qFilter = { department: { $in: departments } };
     } else {
       const empDepts = await Employee.distinct('department');
       const qDepts = await Question.distinct('department');
@@ -126,7 +135,7 @@ const getStats = async (req, res) => {
       departments.map(async (dept) => {
         const questionCount = await Question.countDocuments({ department: dept });
         const employeeCount = isSuperAdmin
-          ? await Employee.countDocuments(empFilter)
+          ? await Employee.countDocuments({ ...empFilter, department: dept })
           : await Employee.countDocuments({ department: dept, role: 'EMPLOYEE' });
         const lastQ = await Question.findOne({ department: dept }).sort({ createdAt: -1 });
         return {
@@ -200,9 +209,22 @@ const uploadQuestionsFile = async (req, res) => {
     }
 
     const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
-    let targetDepartment = req.body.department || 'I&C';
+    let targetDepartment = (req.body.department || 'I&C').trim();
     if (isHod && req.user?.department) {
-      targetDepartment = req.user.department;
+      const orConditions = buildManagerReporteeFilter(req.user);
+      const reporteeFilter = orConditions.length > 0
+        ? { $or: orConditions, employeeId: { $ne: req.user.employeeId } }
+        : { department: req.user.department };
+      const reporteeDepts = await Employee.distinct('department', reporteeFilter);
+      const allowedDepts = new Set([req.user.department, ...reporteeDepts].filter(Boolean));
+      if ([...allowedDepts].some((d) => String(d).toUpperCase().startsWith('PROJECT QC'))) {
+        allowedDepts.add('PROJECT QC');
+        allowedDepts.add('PROJECT QC ONBOARD');
+        allowedDepts.add('PROJECT QC WAYSIDE');
+      }
+      if (!allowedDepts.has(targetDepartment)) {
+        targetDepartment = req.user.department;
+      }
     }
     const mode = req.body.mode || 'REPLACE';
     const fileName = req.file.originalname.toLowerCase();
@@ -545,6 +567,9 @@ const getExamAccessList = async (req, res) => {
         baseConditions.push({ $or: orConditions });
       } else if (req.user?.department) {
         baseConditions.push({ department: req.user.department });
+      }
+      if (department && department.trim()) {
+        baseConditions.push({ department: department.trim() });
       }
     } else {
       // Full Master Admin sees all potential test candidates across company (excluding Master Admin itself)
