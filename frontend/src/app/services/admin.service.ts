@@ -158,4 +158,12 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  setCertificateApproval(attemptId: string, approved: boolean): Observable<any> {
+    return this.http.post<any>(
+      `${this.apiUrl}/attempts/${attemptId}/certificate-approval`,
+      { approved },
+      { headers: this.getAuthHeaders() }
+    );
+  }
 }

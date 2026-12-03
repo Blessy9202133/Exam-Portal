@@ -1,0 +1,217 @@
+export function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
+  const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
+  const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
+  if (relativeMatch) {
+    return `${apiBase}${relativeMatch[0]}`;
+  }
+  return url;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (!src) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export async function downloadCertificatePng(attempt: any): Promise<void> {
+  const width = 1400;
+  const height = 990;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Clean off-white certificate background
+  ctx.fillStyle = '#fcfcf8';
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer Navy Border
+  ctx.strokeStyle = '#0d2b52';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(28, 28, width - 56, height - 56);
+
+  // Inner Gold Accent Border
+  ctx.strokeStyle = '#c99b3b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(46, 46, width - 92, height - 92);
+
+  // Header Banner
+  ctx.fillStyle = '#0d2b52';
+  ctx.fillRect(48, 48, width - 96, 130);
+
+  // Load HBL Logo & Employee Photo
+  const [logoImg, photoImg] = await Promise.all([
+    loadImage('hbl_logo.jpg'),
+    loadImage(resolveMediaUrl(attempt?.certificatePhotoUrl)),
+  ]);
+
+  if (logoImg) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(78, 70, 150, 86);
+    ctx.drawImage(logoImg, 84, 76, 138, 74);
+  }
+
+  // Header Title
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('HBL ASSESSMENT & COMPETENCY PORTAL', width / 2 + 40, 108);
+
+  ctx.fillStyle = '#e8c468';
+  ctx.font = 'bold 18px Inter, Arial, sans-serif';
+  ctx.fillText('OFFICIAL CERTIFICATE OF COMPETENCY', width / 2 + 40, 144);
+
+  // Certificate Title
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 48px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Certificate of Achievement', width / 2 - 90, 265);
+
+  // Divider line under title
+  ctx.strokeStyle = '#c99b3b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 330, 286);
+  ctx.lineTo(width / 2 + 150, 286);
+  ctx.stroke();
+
+  // Employee Photo Frame on Right Side
+  const photoX = 1090;
+  const photoY = 235;
+  const photoW = 200;
+  const photoH = 240;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(photoX - 8, photoY - 8, photoW + 16, photoH + 16);
+  ctx.strokeStyle = '#0d2b52';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(photoX - 8, photoY - 8, photoW + 16, photoH + 16);
+
+  if (photoImg) {
+    // Aspect-fit / cover inside frame
+    const scale = Math.max(photoW / photoImg.width, photoH / photoImg.height);
+    const drawW = photoImg.width * scale;
+    const drawH = photoImg.height * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(photoX, photoY, photoW, photoH);
+    ctx.clip();
+    ctx.drawImage(photoImg, photoX + (photoW - drawW) / 2, photoY + (photoH - drawH) / 2, drawW, drawH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#e9ecef';
+    ctx.fillRect(photoX, photoY, photoW, photoH);
+    ctx.fillStyle = '#6c757d';
+    ctx.font = 'bold 16px Inter, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('CANDIDATE PHOTO', photoX + photoW / 2, photoY + photoH / 2);
+  }
+
+  // Main Body Text (left/center-aligned in content area)
+  const textCenterX = 560;
+  ctx.textAlign = 'center';
+
+  ctx.fillStyle = '#555555';
+  ctx.font = 'italic 24px Georgia, serif';
+  ctx.fillText('This is proudly presented to', textCenterX, 355);
+
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 42px Inter, Arial, sans-serif';
+  ctx.fillText(String(attempt?.employeeName || 'Candidate').toUpperCase(), textCenterX, 420);
+
+  ctx.fillStyle = '#495057';
+  ctx.font = 'bold 21px Inter, Arial, sans-serif';
+  ctx.fillText(`Employee ID: ${attempt?.employeeId || '-'}`, textCenterX, 462);
+
+  ctx.fillStyle = '#333333';
+  ctx.font = '23px Inter, Arial, sans-serif';
+  ctx.fillText(
+    `for successfully completing the Online Competency Assessment in`,
+    textCenterX,
+    530
+  );
+
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 28px Inter, Arial, sans-serif';
+  ctx.fillText(
+    `${attempt?.department || '-'}  |  Level ${attempt?.level || '-'}`,
+    textCenterX,
+    576
+  );
+
+  // Score Box
+  ctx.fillStyle = '#f1f5f9';
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.fillRect(280, 620, 560, 82);
+  ctx.strokeRect(280, 620, 560, 82);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 24px Inter, Arial, sans-serif';
+  ctx.fillText(
+    `Score: ${attempt?.score ?? 0} / ${attempt?.totalQuestions ?? 25}   (${attempt?.percentage ?? 0}%)   •   ${attempt?.status || 'PASSED'}`,
+    560,
+    669
+  );
+
+  // Footer Signatures & Metadata
+  const completedDate = attempt?.completedAt
+    ? new Date(attempt.completedAt).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : new Date().toLocaleDateString('en-IN');
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 2;
+
+  // Left: Date of Completion
+  ctx.beginPath();
+  ctx.moveTo(120, 840);
+  ctx.lineTo(390, 840);
+  ctx.stroke();
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 20px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(completedDate, 255, 825);
+  ctx.fillStyle = '#64748b';
+  ctx.font = '16px Inter, Arial, sans-serif';
+  ctx.fillText('Date of Assessment', 255, 868);
+
+  // Center: Certificate ID
+  ctx.fillStyle = '#64748b';
+  ctx.font = '15px monospace';
+  ctx.fillText(`Certificate ID: ${String(attempt?._id || '').slice(-10).toUpperCase()}`, width / 2, 868);
+
+  // Right: Approved By
+  ctx.beginPath();
+  ctx.moveTo(980, 840);
+  ctx.lineTo(1280, 840);
+  ctx.stroke();
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 20px Inter, Arial, sans-serif';
+  ctx.fillText(attempt?.certificateApprovedBy || 'Reporting Manager / Admin', 1130, 825);
+  ctx.fillStyle = '#64748b';
+  ctx.font = '16px Inter, Arial, sans-serif';
+  ctx.fillText('Authorized By', 1130, 868);
+
+  // Trigger Download
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  const safeEmp = String(attempt?.employeeId || 'Employee').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeDept = String(attempt?.department || 'Assessment').replace(/[^a-zA-Z0-9_-]/g, '_');
+  link.download = `HBL_Certificate_${safeEmp}_${safeDept}.png`;
+  link.href = dataUrl;
+  link.click();
+}

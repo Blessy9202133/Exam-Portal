@@ -836,6 +836,44 @@ const revokeExamLink = async (req, res) => {
   }
 };
 
+// Approve or Revoke Certificate Download Permission for an Exam Attempt
+const setCertificateApproval = async (req, res) => {
+  try {
+    const attempt = await ExamAttempt.findById(req.params.id);
+    if (!attempt) {
+      return res.status(404).json({ message: 'Exam attempt not found.' });
+    }
+
+    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
+    if (isSuperAdmin) {
+      const orConditions = buildManagerReporteeFilter(req.user);
+      const reporteeQuery = orConditions.length > 0
+        ? { employeeId: attempt.employeeId, $or: orConditions }
+        : { employeeId: attempt.employeeId, department: req.user.department };
+      const isReportee = await Employee.exists(reporteeQuery);
+      if (!isReportee || attempt.employeeId === req.user.employeeId) {
+        return res.status(403).json({ message: 'You can only approve certificates for your reporting team.' });
+      }
+    }
+
+    const approved = typeof req.body?.approved === 'boolean' ? req.body.approved : !attempt.certificateApproved;
+    attempt.certificateApproved = approved;
+    attempt.certificateApprovedBy = approved ? (req.user.name || req.user.employeeId || 'Admin') : '';
+    attempt.certificateApprovedAt = approved ? new Date() : null;
+    await attempt.save();
+
+    res.json({
+      message: approved
+        ? `Certificate approved for ${attempt.employeeName}. They can now upload their photo and download it.`
+        : `Certificate approval revoked for ${attempt.employeeName}.`,
+      attempt,
+    });
+  } catch (error) {
+    console.error('Error updating certificate approval:', error);
+    res.status(500).json({ message: 'Failed to update certificate approval', error: error.message });
+  }
+};
+
 module.exports = {
   getAllAttempts,
   getStats,
@@ -853,4 +891,5 @@ module.exports = {
   enableExamLinks,
   grantReattempt,
   revokeExamLink,
+  setCertificateApproval,
 };

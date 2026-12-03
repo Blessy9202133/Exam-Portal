@@ -740,7 +740,8 @@ import { AuthService } from '../../services/auth.service';
                   <th>Score</th>
                   <th>Percentage</th>
                   <th>Status</th>
-                  <th class="pe-3 text-end">Date</th>
+                  <th>Date</th>
+                  <th class="pe-3 text-end">Certificate</th>
                 </tr>
               </thead>
               <tbody>
@@ -756,10 +757,33 @@ import { AuthService } from '../../services/auth.service';
                       {{ attempt.status }}
                     </span>
                   </td>
-                  <td class="pe-3 text-end text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
+                  <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
+                  <td class="pe-3 text-end">
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                        <i class="bi bi-patch-check-fill me-1"></i>Approved
+                      </span>
+                      <button
+                        *ngIf="!attempt.certificateApproved"
+                        class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
+                        (click)="toggleCertificateApproval(attempt, true)"
+                        title="Allow candidate to upload photo and download certificate"
+                      >
+                        <i class="bi bi-award me-1"></i>Approve Certificate
+                      </button>
+                      <button
+                        *ngIf="attempt.certificateApproved"
+                        class="btn btn-outline-danger btn-sm px-2 py-1"
+                        (click)="toggleCertificateApproval(attempt, false)"
+                        title="Revoke certificate download access"
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  </td>
                 </tr>
                 <tr *ngIf="allAttempts.length === 0 && !isDataLoading">
-                  <td colspan="8" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
+                  <td colspan="9" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
                 </tr>
               </tbody>
             </table>
@@ -2096,6 +2120,19 @@ export class AdminDashboardComponent implements OnInit {
       error: (err) => {
         this.examAccessErrMsg = err.error?.message || 'Failed to revoke access.';
         this.cdr.detectChanges();
+      },
+    });
+  }
+
+  toggleCertificateApproval(attempt: any, approved: boolean): void {
+    this.adminService.setCertificateApproval(attempt._id, approved).subscribe({
+      next: (res) => {
+        attempt.certificateApproved = approved;
+        attempt.certificateApprovedBy = res.attempt?.certificateApprovedBy || '';
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        alert(err.error?.message || 'Failed to update certificate approval.');
       },
     });
   }

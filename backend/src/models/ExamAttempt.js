@@ -65,6 +65,22 @@ const examAttemptSchema = new mongoose.Schema(
       toughCorrect: Number,
     },
     answers: [attemptAnswerSchema],
+    certificateApproved: {
+      type: Boolean,
+      default: false,
+    },
+    certificateApprovedBy: {
+      type: String,
+      default: '',
+    },
+    certificateApprovedAt: {
+      type: Date,
+      default: null,
+    },
+    certificatePhotoUrl: {
+      type: String,
+      default: '',
+    },
     completedAt: {
       type: Date,
       default: Date.now,

@@ -89,4 +89,12 @@ export class ExamService {
       headers: this.getAuthHeaders(),
     });
   }
+
+  uploadCertificatePhoto(attemptId: string, file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return this.http.post<any>(`${this.apiUrl}/attempts/${attemptId}/certificate-photo`, formData, {
+      headers: this.getAuthHeaders(),
+    });
+  }
 }

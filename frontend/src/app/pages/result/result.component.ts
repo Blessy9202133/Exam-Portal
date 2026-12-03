@@ -2,6 +2,7 @@ import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ExamService } from '../../services/exam.service';
+import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificateGenerator';
 
 @Component({
   selector: 'app-result',
@@ -46,6 +47,42 @@ import { ExamService } from '../../services/exam.service';
               <small class="fw-semibold opacity-90 small d-block">{{ attempt.percentage }}% Overall Score</small>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Certificate Approval & Download Bar -->
+      <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white d-flex flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="bg-warning bg-opacity-15 text-warning-emphasis rounded-circle p-2.5 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+            <i class="bi bi-award-fill fs-4"></i>
+          </div>
+          <div>
+            <div class="fw-bold text-dark">Competency Certificate</div>
+            <small class="text-muted" *ngIf="!attempt.certificateApproved">
+              Pending approval from your Reporting Manager / Admin. Once approved, you can upload your photo and download your certificate.
+            </small>
+            <small class="text-success fw-semibold" *ngIf="attempt.certificateApproved && !attempt.certificatePhotoUrl">
+              Approved by {{ attempt.certificateApprovedBy || 'Manager' }}! Upload your photo to download your certificate.
+            </small>
+            <small class="text-success fw-semibold" *ngIf="attempt.certificateApproved && attempt.certificatePhotoUrl">
+              Approved by {{ attempt.certificateApprovedBy || 'Manager' }} &bull; Photo ready for certificate download.
+            </small>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap" *ngIf="attempt.certificateApproved">
+          <label class="btn btn-outline-primary btn-sm fw-semibold mb-0">
+            <i class="bi bi-camera-fill me-1"></i>
+            {{ isUploadingPhoto ? 'Uploading...' : (attempt.certificatePhotoUrl ? 'Change Photo' : 'Upload Photo') }}
+            <input type="file" accept="image/*" hidden (change)="onCertificatePhotoSelected($event)" [disabled]="isUploadingPhoto" />
+          </label>
+          <button
+            *ngIf="attempt.certificatePhotoUrl"
+            class="btn btn-success btn-sm fw-bold px-3"
+            (click)="downloadCertificate()"
+          >
+            <i class="bi bi-download me-1"></i> Download Certificate
+          </button>
         </div>
       </div>
 
@@ -318,14 +355,34 @@ export class ResultComponent implements OnInit {
     private cdr: ChangeDetectorRef
   ) {}
 
+  isUploadingPhoto = false;
+
   getImageUrl(url?: string): string {
-    if (!url) return '';
-    const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
-    const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
-    if (relativeMatch) {
-      return `${apiBase}${relativeMatch[0]}`;
+    return resolveMediaUrl(url);
+  }
+
+  onCertificatePhotoSelected(event: any): void {
+    const file = event.target.files?.[0];
+    if (!file || !file.type.startsWith('image/') || !this.attempt?._id) return;
+    this.isUploadingPhoto = true;
+    this.examService.uploadCertificatePhoto(this.attempt._id, file).subscribe({
+      next: (res) => {
+        this.isUploadingPhoto = false;
+        this.attempt.certificatePhotoUrl = res.certificatePhotoUrl;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.isUploadingPhoto = false;
+        alert(err.error?.message || 'Failed to upload photo.');
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  downloadCertificate(): void {
+    if (this.attempt) {
+      downloadCertificatePng(this.attempt);
     }
-    return url;
   }
 
   ngOnInit(): void {

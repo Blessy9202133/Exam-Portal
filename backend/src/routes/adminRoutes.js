@@ -18,6 +18,7 @@ const {
   enableExamLinks,
   grantReattempt,
   revokeExamLink,
+  setCertificateApproval,
 } = require('../controllers/adminController');
 const { verifyToken, requireRole, requireAnyRole, verifyQuestionBankPassword } = require('../middleware/auth');
 
@@ -29,6 +30,7 @@ router.use(requireAnyRole('ADMIN', 'SUPER_ADMIN', 'HOD'));
 
 router.get('/stats', getStats);
 router.get('/attempts', getAllAttempts);
+router.post('/attempts/:id/certificate-approval', setCertificateApproval);
 
 // Question Bank Password Verification Endpoint
 router.post('/question-bank/verify-password', verifyQuestionBankPassword, (req, res) => {

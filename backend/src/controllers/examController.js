@@ -1,6 +1,7 @@
 const Question = require('../models/Question');
 const ExamAttempt = require('../models/ExamAttempt');
 const Employee = require('../models/Employee');
+const { saveImageToServer } = require('../utils/imageStorage');
 
 // Helper function to shuffle an array (Fisher-Yates)
 const shuffleArray = (array) => {
@@ -327,4 +328,43 @@ const getAttemptDetails = async (req, res) => {
   }
 };
 
-module.exports = { startExam, submitExam, getMyAttempts, getAttemptDetails };
+// Upload Employee Photo for Approved Certificate
+const uploadCertificatePhoto = async (req, res) => {
+  try {
+    const attempt = await ExamAttempt.findById(req.params.id);
+    if (!attempt) {
+      return res.status(404).json({ message: 'Exam attempt not found.' });
+    }
+    if (attempt.employee.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'You can only upload a photo for your own certificate.' });
+    }
+    if (!attempt.certificateApproved) {
+      return res.status(403).json({
+        message: 'Certificate access has not been approved by your Reporting Manager / Admin yet.',
+      });
+    }
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ message: 'Please select an image file (.jpg, .png, .webp).' });
+    }
+
+    const mime = (req.file.mimetype || '').toLowerCase();
+    if (!mime.startsWith('image/')) {
+      return res.status(400).json({ message: 'Only image files (JPG, PNG, WEBP) are allowed.' });
+    }
+
+    const photoUrl = saveImageToServer(req.file.buffer, mime);
+    attempt.certificatePhotoUrl = photoUrl;
+    await attempt.save();
+
+    res.json({
+      message: 'Photo uploaded successfully! You can now download your certificate.',
+      certificatePhotoUrl: photoUrl,
+      attempt,
+    });
+  } catch (error) {
+    console.error('Error uploading certificate photo:', error);
+    res.status(500).json({ message: 'Failed to upload certificate photo', error: error.message });
+  }
+};
+
+module.exports = { startExam, submitExam, getMyAttempts, getAttemptDetails, uploadCertificatePhoto };
