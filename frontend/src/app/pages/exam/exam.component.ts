@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { ExamService, ClientQuestion, ExamSubmissionPayload } from '../../services/exam.service';
@@ -20,8 +20,94 @@ interface UserAnswer {
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
+    <!-- Pre-Exam Camera Verification Gate (Only when a camera is detected on device; desktops without camera skip straight to exam) -->
+    <div class="container py-5" *ngIf="showPreExamCameraGate && !errorMessage">
+      <div class="card border-0 shadow-lg rounded-4 col-md-7 col-lg-6 mx-auto overflow-hidden">
+        <div class="card-header bg-dark text-white py-3 px-4 d-flex align-items-center justify-content-between">
+          <h5 class="mb-0 fw-bold fs-6 d-flex align-items-center gap-2">
+            <i class="bi bi-camera-video-fill text-info fs-5"></i>
+            Camera Verification Before Starting Exam
+          </h5>
+          <span class="badge bg-info text-dark">Required</span>
+        </div>
+        <div class="card-body p-4 text-center">
+          <p class="text-muted small mb-3">
+            A camera was detected on your device. Please enable your camera and ensure the shutter is open before starting the exam.
+          </p>
+
+          <div *ngIf="cameraGateError" class="alert alert-danger py-2 px-3 small mb-3 text-start">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ cameraGateError }}
+          </div>
+
+          <div *ngIf="isShutterClosed" class="alert alert-warning border-warning py-2 px-3 small mb-3 text-start">
+            <i class="bi bi-eye-slash-fill text-danger me-1"></i>
+            <strong>Camera shutter appears closed or blocked!</strong> Please open your camera shutter / uncover the lens.
+          </div>
+
+          <div class="mb-3 d-flex justify-content-center">
+            <div class="border rounded-4 bg-dark overflow-hidden position-relative" style="width: 300px; height: 210px;">
+              <video #previewVideo autoplay playsinline muted class="w-100 h-100" style="object-fit: cover;"></video>
+              <div *ngIf="cameraStatus !== 'ACTIVE'" class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center text-white-50 p-3">
+                <i class="bi bi-camera-video-off fs-1 mb-2"></i>
+                <small>Camera Preview Off</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <button
+              type="button"
+              class="btn btn-outline-primary fw-bold px-3"
+              (click)="requestPreExamCamera()"
+              [disabled]="isCheckingCamera"
+            >
+              <i class="bi bi-camera-video me-1"></i>
+              {{ cameraStatus === 'ACTIVE' ? 'Re-check Camera' : 'Enable Camera' }}
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-success fw-bold px-4"
+              [disabled]="cameraStatus !== 'ACTIVE' || isShutterClosed"
+              (click)="confirmCameraAndStartExam()"
+            >
+              <i class="bi bi-play-circle-fill me-1"></i> Start Exam Now
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Main Exam Interface -->
-    <div class="container-fluid py-4 px-4" *ngIf="!isLoading && !errorMessage && questions.length > 0 && currentQuestion">
+    <div class="container-fluid py-4 px-4" *ngIf="!isLoading && !showPreExamCameraGate && !errorMessage && questions.length > 0 && currentQuestion">
+      <video #proctorVideo autoplay playsinline muted style="display: none;"></video>
+
+      <!-- Screen Shrunk / Restored Down Warning Modal -->
+      <div class="modal fade show d-block bg-dark bg-opacity-75" tabIndex="-1" *ngIf="isWindowShrunk" style="z-index: 1075;">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content rounded-4 border-0 shadow-lg p-4 text-center">
+            <i class="bi bi-arrows-fullscreen text-warning display-4 mb-3"></i>
+            <h5 class="fw-bold text-dark mb-2">Screen Minimized / Resized Warning</h5>
+            <p class="text-muted small mb-3">
+              Your exam window was minimized or resized. Please <strong>maximize the browser window</strong> to full size to continue your exam.
+            </p>
+            <button class="btn btn-primary fw-bold px-4" (click)="checkWindowSize()">
+              <i class="bi bi-check-circle me-1"></i> I Have Maximized the Window
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shutter Closed Mid-Exam Warning Banner -->
+      <div class="alert alert-danger border-danger border-2 rounded-4 shadow-sm mb-3 d-flex align-items-center justify-content-between py-2.5 px-3" *ngIf="isShutterClosed">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-eye-slash-fill text-danger fs-5"></i>
+          <span class="fw-bold text-dark">
+            CAMERA SHUTTER CLOSED / BLOCKED: Please open your camera shutter immediately while taking the exam.
+          </span>
+        </div>
+        <span class="badge bg-danger text-white px-2.5 py-1.5 fw-bold">Camera Blocked</span>
+      </div>
       <!-- Anti-Cheating Warning Banner -->
       <div class="alert alert-warning border-warning border-2 rounded-4 shadow-sm mb-3 d-flex align-items-center justify-content-between py-2.5 px-3" *ngIf="tabSwitchCount > 0">
         <div class="d-flex align-items-center gap-2">
@@ -44,6 +130,9 @@ interface UserAnswer {
               <span class="badge bg-info text-dark px-2.5 py-1.5 fw-semibold">LEVEL {{ level }}</span>
               <span class="badge bg-secondary px-2.5 py-1.5 fw-semibold" *ngIf="tabSwitchCount === 0">
                 <i class="bi bi-shield-check me-1"></i> Anti-Cheating Enabled
+              </span>
+              <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 fw-semibold" *ngIf="cameraStatus === 'ACTIVE'">
+                <i class="bi bi-camera-video-fill me-1"></i> Camera Active ({{ proctoringSnapshots.length }} Snapshots)
               </span>
             </div>
             <small class="text-muted fw-semibold">
@@ -474,6 +563,19 @@ export class ExamComponent implements OnInit, OnDestroy {
   lastAwayDuration = 0;
   originalDocumentTitle = 'HBL ASSESSMENT PORTAL';
 
+  @ViewChild('proctorVideo') proctorVideoRef?: ElementRef<HTMLVideoElement>;
+  @ViewChild('previewVideo') previewVideoRef?: ElementRef<HTMLVideoElement>;
+  cameraStatus: 'NOT_CHECKED' | 'ACTIVE' | 'NO_CAMERA' | 'DENIED' | 'UNAVAILABLE' = 'NOT_CHECKED';
+  showPreExamCameraGate = false;
+  isCheckingCamera = false;
+  isShutterClosed = false;
+  isWindowShrunk = false;
+  cameraGateError = '';
+  proctoringSnapshots: string[] = [];
+  private cameraStream: MediaStream | null = null;
+  private snapshotInterval: any = null;
+  private shutterCheckInterval: any = null;
+
   constructor(
     private examService: ExamService,
     private authService: AuthService,
@@ -528,6 +630,25 @@ export class ExamComponent implements OnInit, OnDestroy {
     if (this.isTabAway && !document.hidden && document.hasFocus()) {
       this.handleTabReturn();
     }
+    this.checkWindowSize();
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (this.isLoading || this.questions.length === 0) return;
+    this.checkWindowSize();
+  }
+
+  checkWindowSize(): void {
+    if (typeof window === 'undefined' || typeof screen === 'undefined') return;
+    if (screen.availWidth <= 768) {
+      this.isWindowShrunk = false;
+      return;
+    }
+    const shrunkWidth = window.outerWidth < screen.availWidth * 0.85;
+    const shrunkHeight = window.outerHeight < screen.availHeight * 0.80;
+    this.isWindowShrunk = shrunkWidth || shrunkHeight;
+    this.cdr.detectChanges();
   }
 
   private triggerTabAway(): void {
@@ -627,7 +748,7 @@ export class ExamComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.loadExam();
+    this.prepareExamCameraAndStart();
   }
 
   getImageUrl(url?: string): string {
@@ -664,6 +785,8 @@ export class ExamComponent implements OnInit, OnDestroy {
             isMarkedForReview: false,
           }));
           this.initPersistentTimer();
+          this.attachActiveCameraToExam();
+          this.checkWindowSize();
         }
 
         this.isLoading = false;
@@ -755,6 +878,7 @@ export class ExamComponent implements OnInit, OnDestroy {
       clearInterval(this.timerInterval);
     }
     this.stopTabAwayCountdown();
+    this.stopCameraProctoring();
   }
 
   get currentQuestion(): ClientQuestion | null {
@@ -872,6 +996,7 @@ export class ExamComponent implements OnInit, OnDestroy {
     this.isTabAway = false;
     this.showTabWarningModal = false;
     this.stopTabAwayCountdown();
+    this.stopCameraProctoring();
     this.isLoading = true;
     this.clearExamTimerStorage();
 
@@ -883,6 +1008,8 @@ export class ExamComponent implements OnInit, OnDestroy {
         selectedTextAnswer: a.selectedTextAnswer,
         optionMapping: a.optionMapping,
       })),
+      proctoringSnapshots: this.proctoringSnapshots,
+      cameraStatus: this.cameraStatus,
     };
 
     this.examService.submitExam(payload).subscribe({
@@ -896,5 +1023,181 @@ export class ExamComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       },
     });
+  }
+
+  async prepareExamCameraAndStart(): Promise<void> {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        this.cameraStatus = 'UNAVAILABLE';
+        this.loadExam();
+        return;
+      }
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const hasCamera = devices.some((d) => d.kind === 'videoinput');
+      if (!hasCamera) {
+        // Desktop without camera: allow exam directly
+        this.cameraStatus = 'NO_CAMERA';
+        this.loadExam();
+        return;
+      }
+
+      // Device has a camera: require camera enable + shutter check BEFORE consuming attempt
+      this.isLoading = false;
+      this.showPreExamCameraGate = true;
+      this.cdr.detectChanges();
+      this.requestPreExamCamera();
+    } catch {
+      this.cameraStatus = 'UNAVAILABLE';
+      this.loadExam();
+    }
+  }
+
+  async requestPreExamCamera(): Promise<void> {
+    this.isCheckingCamera = true;
+    this.cameraGateError = '';
+    this.isShutterClosed = false;
+
+    try {
+      if (this.cameraStream) {
+        this.cameraStream.getTracks().forEach((t) => t.stop());
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+        audio: false,
+      });
+
+      this.cameraStream = stream;
+      this.cameraStatus = 'ACTIVE';
+      this.isCheckingCamera = false;
+      this.cdr.detectChanges();
+
+      setTimeout(() => {
+        const previewEl = this.previewVideoRef?.nativeElement;
+        if (previewEl) {
+          previewEl.srcObject = stream;
+          previewEl.play().catch(() => {});
+        }
+      }, 100);
+
+      if (this.shutterCheckInterval) {
+        clearInterval(this.shutterCheckInterval);
+      }
+      this.shutterCheckInterval = setInterval(() => {
+        const previewEl = this.previewVideoRef?.nativeElement;
+        if (previewEl && previewEl.readyState >= 2) {
+          this.isShutterClosed = this.checkIfFrameIsDark(previewEl);
+          this.cdr.detectChanges();
+        }
+      }, 600);
+    } catch (err: any) {
+      this.isCheckingCamera = false;
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        this.cameraStatus = 'DENIED';
+        this.cameraGateError = 'Camera permission was denied. Please allow camera access in your browser and click "Enable Camera".';
+      } else {
+        this.cameraStatus = 'UNAVAILABLE';
+        this.cameraGateError = 'Camera could not be started (may be in use by another app). Close other apps or retry.';
+      }
+      this.cdr.detectChanges();
+    }
+  }
+
+  confirmCameraAndStartExam(): void {
+    if (this.cameraStatus !== 'ACTIVE' || this.isShutterClosed) return;
+    if (this.shutterCheckInterval) {
+      clearInterval(this.shutterCheckInterval);
+      this.shutterCheckInterval = null;
+    }
+    this.showPreExamCameraGate = false;
+    this.loadExam();
+  }
+
+  private attachActiveCameraToExam(): void {
+    if (!this.cameraStream || this.cameraStatus !== 'ACTIVE') return;
+    setTimeout(() => {
+      const videoEl = this.proctorVideoRef?.nativeElement;
+      if (videoEl && this.cameraStream) {
+        videoEl.srcObject = this.cameraStream;
+        videoEl.play().catch(() => {});
+      }
+      setTimeout(() => this.captureProctoringSnapshot(), 1500);
+    }, 250);
+
+    if (this.snapshotInterval) {
+      clearInterval(this.snapshotInterval);
+    }
+    this.snapshotInterval = setInterval(() => {
+      this.captureProctoringSnapshot();
+    }, 60000);
+  }
+
+  private checkIfFrameIsDark(videoEl: HTMLVideoElement): boolean {
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 64;
+    sampleCanvas.height = 48;
+    const ctx = sampleCanvas.getContext('2d');
+    if (!ctx) return false;
+
+    ctx.drawImage(videoEl, 0, 0, 64, 48);
+    const data = ctx.getImageData(0, 0, 64, 48).data;
+    let totalBrightness = 0;
+    const pixelCount = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      totalBrightness += (data[i] + data[i + 1] + data[i + 2]) / 3;
+    }
+    const avgBrightness = totalBrightness / pixelCount;
+    return avgBrightness < 12;
+  }
+
+  private captureProctoringSnapshot(): void {
+    const videoEl = this.proctorVideoRef?.nativeElement;
+    if (!videoEl || !this.cameraStream || videoEl.readyState < 2) return;
+
+    this.isShutterClosed = this.checkIfFrameIsDark(videoEl);
+    this.cdr.detectChanges();
+
+    if (this.proctoringSnapshots.length >= 10) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = videoEl.videoWidth || 320;
+    canvas.height = videoEl.videoHeight || 240;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        this.examService.uploadProctoringSnapshot(blob).subscribe({
+          next: (res) => {
+            if (res?.imageUrl) {
+              this.proctoringSnapshots.push(res.imageUrl);
+              this.cdr.detectChanges();
+            }
+          },
+          error: () => {},
+        });
+      },
+      'image/jpeg',
+      0.75
+    );
+  }
+
+  private stopCameraProctoring(): void {
+    if (this.shutterCheckInterval) {
+      clearInterval(this.shutterCheckInterval);
+      this.shutterCheckInterval = null;
+    }
+    if (this.snapshotInterval) {
+      clearInterval(this.snapshotInterval);
+      this.snapshotInterval = null;
+    }
+    if (this.cameraStream) {
+      this.cameraStream.getTracks().forEach((t) => t.stop());
+      this.cameraStream = null;
+    }
   }
 }

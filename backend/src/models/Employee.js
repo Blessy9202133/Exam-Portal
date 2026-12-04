@@ -96,6 +96,10 @@ const employeeSchema = new mongoose.Schema(
         type: Number,
         default: 0,
       },
+      superAdminReattemptCount: {
+        type: Number,
+        default: 0,
+      },
       status: {
         type: String,
         enum: ['NOT_ASSIGNED', 'LINK_ACTIVE', 'IN_PROGRESS', 'COMPLETED', 'LOCKED'],

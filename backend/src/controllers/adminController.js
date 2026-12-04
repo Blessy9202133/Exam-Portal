@@ -693,6 +693,11 @@ const enableExamLinks = async (req, res) => {
       if (!emp.examAccess) {
         emp.examAccess = {};
       }
+      if (isSuperAdmin && (emp.examAccess.attemptsUsed || 0) >= 1) {
+        return res.status(403).json({
+          message: `Employee ${emp.name} (${emp.employeeId}) has already used an attempt. Please use "Grant Re-attempt (+1)" with a reason.`,
+        });
+      }
       emp.examAccess.isLinkActive = true;
       if (!emp.examAccess.attemptsAllowed || emp.examAccess.attemptsAllowed === 0) {
         emp.examAccess.attemptsAllowed = 1;
@@ -759,9 +764,17 @@ const grantReattempt = async (req, res) => {
       if (!emp.examAccess) {
         emp.examAccess = { attemptsUsed: 0 };
       }
+      if (isSuperAdmin && ((emp.examAccess.superAdminReattemptCount || 0) >= 1 || (emp.examAccess.attemptsUsed || 0) >= 2)) {
+        return res.status(403).json({
+          message: `Super Admin can only grant 1 re-attempt per employee (${emp.name} - ${emp.employeeId}). Please contact Master Admin for additional re-attempts.`,
+        });
+      }
       const currentUsed = emp.examAccess.attemptsUsed || 0;
       const currentAllowed = emp.examAccess.attemptsAllowed || 0;
       emp.examAccess.attemptsAllowed = Math.max(currentAllowed, currentUsed) + 1;
+      if (isSuperAdmin) {
+        emp.examAccess.superAdminReattemptCount = (emp.examAccess.superAdminReattemptCount || 0) + 1;
+      }
       emp.examAccess.isLinkActive = true;
       emp.examAccess.status = 'LINK_ACTIVE';
       emp.examAccess.adminRemark = reasonText;
@@ -863,7 +876,10 @@ const setCertificateApproval = async (req, res) => {
     if (approved && attempt.status !== 'PASSED') {
       return res.status(400).json({ message: 'Certificate can only be approved for PASSED attempts.' });
     }
+    const defaultLevelMap = { L1: 'Level - 1', L2: 'Level - 2', L3: 'Level - 3' };
+    const reqLevel = typeof req.body?.certificateLevel === 'string' ? req.body.certificateLevel.trim() : '';
     attempt.certificateApproved = approved;
+    attempt.certificateLevel = approved ? (reqLevel || defaultLevelMap[attempt.level] || attempt.level || 'Level - 1') : '';
     attempt.certificateApprovedBy = approved ? (req.user.name || req.user.employeeId || 'Admin') : '';
     attempt.certificateApprovedAt = approved ? new Date() : null;
     await attempt.save();

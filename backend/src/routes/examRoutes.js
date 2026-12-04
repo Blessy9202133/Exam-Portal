@@ -7,6 +7,7 @@ const {
   getMyAttempts,
   getAttemptDetails,
   uploadCertificatePhoto,
+  uploadProctoringSnapshot,
 } = require('../controllers/examController');
 const { verifyToken } = require('../middleware/auth');
 
@@ -22,5 +23,6 @@ router.post('/submit', submitExam);
 router.get('/my-attempts', getMyAttempts);
 router.get('/attempts/:id', getAttemptDetails);
 router.post('/attempts/:id/certificate-photo', photoUpload.single('photo'), uploadCertificatePhoto);
+router.post('/proctoring-snapshot', photoUpload.single('snapshot'), uploadProctoringSnapshot);
 
 module.exports = router;

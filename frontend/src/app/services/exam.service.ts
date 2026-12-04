@@ -31,6 +31,8 @@ export interface ExamSubmissionPayload {
     selectedTextAnswer?: string;
     optionMapping: number[];
   }[];
+  proctoringSnapshots?: string[];
+  cameraStatus?: string;
 }
 
 export interface ExamResultResponse {
@@ -94,6 +96,14 @@ export class ExamService {
     const formData = new FormData();
     formData.append('photo', file);
     return this.http.post<any>(`${this.apiUrl}/attempts/${attemptId}/certificate-photo`, formData, {
+      headers: this.getAuthHeaders(),
+    });
+  }
+
+  uploadProctoringSnapshot(blob: Blob): Observable<{ imageUrl: string }> {
+    const formData = new FormData();
+    formData.append('snapshot', blob, `proctor_${Date.now()}.jpg`);
+    return this.http.post<{ imageUrl: string }>(`${this.apiUrl}/proctoring-snapshot`, formData, {
       headers: this.getAuthHeaders(),
     });
   }

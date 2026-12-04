@@ -61,9 +61,9 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   // Header Title
   ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 44px Georgia, serif';
+  ctx.font = 'bold 34px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CERTIFICATE', width / 2 + 20, 124);
+  ctx.fillText('CERTIFICATE OF TECHNICAL COMPETENCY', width / 2 + 65, 122);
 
   // Header bottom accent bar
   ctx.fillStyle = '#0d2b52';
@@ -107,7 +107,7 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
 
   ctx.fillStyle = '#555555';
   ctx.font = 'italic 25px Georgia, serif';
-  ctx.fillText('This is proudly presented to', textCenterX, 280);
+  ctx.fillText('This is to certify', textCenterX, 280);
 
   ctx.fillStyle = '#0d2b52';
   ctx.font = 'bold 44px Inter, Arial, sans-serif';
@@ -117,31 +117,55 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ctx.font = 'bold 22px Inter, Arial, sans-serif';
   ctx.fillText(`Employee ID: ${attempt?.employeeId || '-'}`, textCenterX, 396);
 
+  const defaultLevelMap: Record<string, string> = { L1: 'Level - 1', L2: 'Level - 2', L3: 'Level - 3' };
+  const certLevel = attempt?.certificateLevel || defaultLevelMap[attempt?.level] || attempt?.level || 'Level - 1';
+
   ctx.fillStyle = '#333333';
   ctx.font = '24px Inter, Arial, sans-serif';
   ctx.fillText(
-    `for successfully completing the Online Competency Assessment in`,
+    `for successfully completing ${certLevel} of the Online Competency Assessment`,
     textCenterX,
     475
   );
 
-  ctx.fillStyle = '#0d2b52';
-  ctx.font = 'bold 30px Inter, Arial, sans-serif';
-  ctx.fillText(`${attempt?.department || '-'}`, textCenterX, 525);
-
-  // Score Box
+  // Left Box: Department
+  const boxY = 545;
+  const boxH = 96;
+  const deptBoxX = 130;
+  const deptBoxW = 440;
   ctx.fillStyle = '#f1f5f9';
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 2;
-  ctx.fillRect(280, 580, 560, 82);
-  ctx.strokeRect(280, 580, 560, 82);
+  ctx.fillRect(deptBoxX, boxY, deptBoxW, boxH);
+  ctx.strokeRect(deptBoxX, boxY, deptBoxW, boxH);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 14px Inter, Arial, sans-serif';
+  ctx.fillText('DEPARTMENT', deptBoxX + deptBoxW / 2, boxY + 34);
+
+  ctx.fillStyle = '#0d2b52';
+  ctx.font = 'bold 26px Inter, Arial, sans-serif';
+  ctx.fillText(`${attempt?.department || '-'}`, deptBoxX + deptBoxW / 2, boxY + 70);
+
+  // Right Box: Marks
+  const marksBoxX = 610;
+  const marksBoxW = 500;
+  ctx.fillStyle = '#f1f5f9';
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.fillRect(marksBoxX, boxY, marksBoxW, boxH);
+  ctx.strokeRect(marksBoxX, boxY, marksBoxW, boxH);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 14px Inter, Arial, sans-serif';
+  ctx.fillText('MARKS', marksBoxX + marksBoxW / 2, boxY + 34);
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 24px Inter, Arial, sans-serif';
   ctx.fillText(
-    `Score: ${attempt?.score ?? 0} / ${attempt?.totalQuestions ?? 25}   (${attempt?.percentage ?? 0}%)   •   ${attempt?.status || 'PASSED'}`,
-    textCenterX,
-    629
+    `${attempt?.score ?? 0} / ${attempt?.totalQuestions ?? 25}  (${attempt?.percentage ?? 0}%)  •  ${attempt?.status || 'PASSED'}`,
+    marksBoxX + marksBoxW / 2,
+    boxY + 70
   );
 
   // Footer Signatures & Metadata

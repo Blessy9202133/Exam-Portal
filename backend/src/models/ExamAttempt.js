@@ -77,10 +77,23 @@ const examAttemptSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    certificateLevel: {
+      type: String,
+      default: '',
+    },
     certificatePhotoUrl: {
       type: String,
       default: '',
     },
+    cameraStatus: {
+      type: String,
+      default: 'NOT_CHECKED',
+    },
+    proctoringSnapshots: [
+      {
+        type: String,
+      },
+    ],
     completedAt: {
       type: Date,
       default: Date.now,

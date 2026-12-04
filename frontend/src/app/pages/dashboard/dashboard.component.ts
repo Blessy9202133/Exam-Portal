@@ -66,7 +66,7 @@ import { AuthService, Employee } from '../../services/auth.service';
               <strong class="d-block text-dark fs-6">Exam Attempt Limit Reached (Used: {{ employee.examAccess?.attemptsUsed }} / {{ employee.examAccess?.attemptsAllowed }})</strong>
               <span class="text-muted small">
                 You have already used your single allowed exam attempt. 
-                If your test was interrupted, crashed, or you experienced any problem, <strong>please contact your Administrator / HR to grant permission for another attempt</strong>.
+                If your test was interrupted, crashed, or you experienced any problem, <strong>please contact your Administrator to grant permission for another attempt</strong>.
               </span>
             </div>
           </div>
@@ -126,12 +126,21 @@ import { AuthService, Employee } from '../../services/auth.service';
                     </div>
                   </div>
                 </li>
-                <li class="list-group-item px-0 py-3 border-bottom-0">
+                <li class="list-group-item px-0 py-3">
                   <div class="d-flex align-items-start gap-3">
                     <i class="bi bi-shield-check text-primary fs-4"></i>
                     <div>
                       <strong class="text-dark d-block mb-1">Anti-Cheating Monitoring</strong>
                       <span>Tab switching and window minimize events are tracked in real-time. Exceeding 3 tab switches will auto-submit the exam.</span>
+                    </div>
+                  </div>
+                </li>
+                <li class="list-group-item px-0 py-3 border-bottom-0">
+                  <div class="d-flex align-items-start gap-3">
+                    <i class="bi bi-camera-video-fill text-primary fs-4"></i>
+                    <div>
+                      <strong class="text-dark d-block mb-1">Camera Proctoring (If Available)</strong>
+                      <span>Camera access (if available on your laptop, tablet, or phone) may capture periodic snapshots during the exam. Devices without a camera can proceed normally.</span>
                     </div>
                   </div>
                 </li>

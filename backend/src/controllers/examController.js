@@ -155,7 +155,7 @@ const submitExam = async (req, res) => {
   try {
     const employeeId = req.user.id;
     const employee = await Employee.findById(employeeId);
-    const { answers } = req.body; // Array of { questionId, selectedOptionIndex, selectedOptionIndices, selectedTextAnswer, optionMapping }
+    const { answers, proctoringSnapshots, cameraStatus } = req.body; // Array of { questionId, selectedOptionIndex, selectedOptionIndices, selectedTextAnswer, optionMapping }
 
     if (!answers || !Array.isArray(answers)) {
       return res.status(400).json({ message: 'Invalid submission data' });
@@ -275,6 +275,10 @@ const submitExam = async (req, res) => {
         toughCorrect,
       },
       answers: detailedAnswers,
+      cameraStatus: typeof cameraStatus === 'string' ? cameraStatus : 'NOT_CHECKED',
+      proctoringSnapshots: Array.isArray(proctoringSnapshots)
+        ? proctoringSnapshots.filter((u) => typeof u === 'string' && u.trim()).slice(0, 12)
+        : [],
     });
 
     await examAttempt.save();
@@ -371,4 +375,22 @@ const uploadCertificatePhoto = async (req, res) => {
   }
 };
 
-module.exports = { startExam, submitExam, getMyAttempts, getAttemptDetails, uploadCertificatePhoto };
+// Save Optional Webcam Proctoring Snapshot During Exam
+const uploadProctoringSnapshot = async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ message: 'No snapshot image provided.' });
+    }
+    const mime = (req.file.mimetype || 'image/jpeg').toLowerCase();
+    if (!mime.startsWith('image/')) {
+      return res.status(400).json({ message: 'Only image snapshots are allowed.' });
+    }
+    const imageUrl = saveImageToServer(req.file.buffer, mime);
+    res.json({ imageUrl });
+  } catch (error) {
+    console.error('Error saving proctoring snapshot:', error);
+    res.status(500).json({ message: 'Failed to save snapshot' });
+  }
+};
+
+module.exports = { startExam, submitExam, getMyAttempts, getAttemptDetails, uploadCertificatePhoto, uploadProctoringSnapshot };

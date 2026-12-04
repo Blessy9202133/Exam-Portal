@@ -27,7 +27,9 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
     .replace(/<\/p>/gi, '\n')
     .replace(/<\/div>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<li>/gi, '\n• ')
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<\/(?:ul|ol)>/gi, '\n')
     .replace(/<\/h[1-6]>/gi, '\n')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
@@ -126,6 +128,10 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       inTemplateHeaderSample = false;
       continue;
     }
+    if (inTemplateHeaderSample && /^Explanation:\s*Optional explanation here\.?$/i.test(cleanLine)) {
+      inTemplateHeaderSample = false;
+      continue;
+    }
     if (
       inTemplateHeaderSample ||
       /^Instructions for/i.test(cleanLine) ||
@@ -135,11 +141,13 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       continue;
     }
 
-    // 1-4. Detect Metadata tags ([Department: ...], [Type: ...], [Difficulty: ...], [Marks: ...]) on the same line
+    // 1-4. Detect Metadata tags ([Department: ...], [Type: ...], [Difficulty: ...], [Marks: ...])
     const deptMatch = cleanLine.match(/\[(?:Department|Dept)\s*:\s*([^\]\n]+)\]/i);
     const typeMatch = cleanLine.match(/\[(?:Question\s*Type|Type)\s*:\s*(MCQ|MULTIPLE|FILL_BLANK|FILL\s*IN\s*THE\s*BLANK|CHECKBOX)\]/i);
-    const diffMatch = cleanLine.match(/\[Difficulty\s*:\s*(EASY|MODERATE|TOUGH|COMPLEX)\]/i);
+    const diffMatch = cleanLine.match(/\[Difficulty\s*:\s*(EASY|MEDIUM|MODERATE|HARD|TOUGH|COMPLEX)\]/i);
     const marksMatch = cleanLine.match(/\[Marks?\s*:\s*(\d+)\]/i);
+    const cleanQuestionLine = cleanLine.replace(/\[(?:Department|Dept|Question\s*Type|Type|Difficulty|Marks?)\s*:[^\]]+\]/gi, '').trim();
+    const isQuestionLine = /^(?:Q(?:uestion)?\s*\d*[\.\:]|\d+[\.\)])\s*(.+)/i.test(cleanQuestionLine);
 
     if (deptMatch || typeMatch || diffMatch || marksMatch) {
       if (deptMatch) {
@@ -151,27 +159,30 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
         if (tStr.includes('FILL')) tStr = 'FILL_BLANK';
         else if (tStr.includes('MULTI') || tStr.includes('CHECK')) tStr = 'MULTIPLE';
         else tStr = 'MCQ';
-        if (currentQ) currentQ.questionType = tStr;
+        if (currentQ && !isQuestionLine) currentQ.questionType = tStr;
         else currentType = tStr;
       }
       if (diffMatch) {
         let diffStr = diffMatch[1].toUpperCase();
-        if (diffStr === 'COMPLEX') diffStr = 'TOUGH';
-        if (currentQ) currentQ.difficulty = diffStr;
+        if (diffStr === 'MEDIUM') diffStr = 'MODERATE';
+        else if (diffStr === 'COMPLEX' || diffStr === 'HARD') diffStr = 'TOUGH';
+        if (currentQ && !isQuestionLine) currentQ.difficulty = diffStr;
         else currentDifficulty = diffStr;
       }
       if (marksMatch) {
         const parsedM = parseInt(marksMatch[1], 10);
         if (!isNaN(parsedM)) {
-          if (currentQ) currentQ.marks = parsedM;
+          if (currentQ && !isQuestionLine) currentQ.marks = parsedM;
           else currentMarks = parsedM;
         }
       }
-      continue;
+      if (!isQuestionLine) {
+        continue;
+      }
     }
 
     // 5. Detect Question Start
-    const qMatch = cleanLine.match(/^(?:Q(?:uestion)?\s*\d*[\.\:]?|\d+[\.\)])\s*(.+)/i);
+    const qMatch = cleanQuestionLine.match(/^(?:Q(?:uestion)?\s*\d*[\.\:]?|\d+[\.\)])\s*(.+)/i);
     if (qMatch) {
       saveCurrentQuestion();
       currentQ = {
@@ -196,23 +207,7 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       if (!cleanLine) continue;
     }
 
-    // 6. Detect Option
-    const optMatch = cleanLine.match(/^(?:[\(\[]?([A-D1-4])[\)\.]?|Option\s+([A-D]))\s*(.+)/i);
-    if (optMatch && currentQ) {
-      const optText = optMatch[3].trim();
-      const optionIndex = currentQ.options.length;
-      currentQ.options.push(optText);
-
-      if (/<(?:strong|b)>/i.test(rawLine) || /\(Correct\)/i.test(cleanLine) || /\[Correct\]/i.test(cleanLine)) {
-        currentQ.correctOptionIndex = optionIndex;
-        if (!currentQ.correctOptions.includes(optionIndex)) {
-          currentQ.correctOptions.push(optionIndex);
-        }
-      }
-      continue;
-    }
-
-    // 7. Detect Explicit Answer line
+    // 6. Detect Explicit Answer line (checked BEFORE options so "Answer: D" never matches "A...")
     const ansMatch = cleanLine.match(/^(?:Answer|Correct\s*Option|Ans)\s*:\s*(.+)/i);
     if (ansMatch && currentQ) {
       const ansVal = ansMatch[1].trim();
@@ -231,6 +226,26 @@ const parseWordDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
           if (found.length > 1) {
             currentQ.questionType = 'MULTIPLE';
           }
+        }
+      }
+      continue;
+    }
+
+    // 7. Detect Option (supports typed A-D / 1-4 with delimiter or MS Word list items when < 4 options)
+    const optMatch = cleanLine.match(/^(?:[\(\[]([A-D1-4])[\)\.]?|([A-D1-4])[\)\.\:\-]|Option\s+([A-D]))\s*(.+)/i);
+    const bulletOptMatch =
+      !optMatch && currentQ && currentQ.questionType !== 'FILL_BLANK' && currentQ.options.length < 4
+        ? cleanLine.match(/^•\s*(.+)/)
+        : null;
+    if ((optMatch || bulletOptMatch) && currentQ) {
+      const optText = (optMatch ? optMatch[4] : bulletOptMatch[1]).trim();
+      const optionIndex = currentQ.options.length;
+      currentQ.options.push(optText);
+
+      if (/<(?:strong|b)>/i.test(rawLine) || /\(Correct\)/i.test(cleanLine) || /\[Correct\]/i.test(cleanLine)) {
+        currentQ.correctOptionIndex = optionIndex;
+        if (!currentQ.correctOptions.includes(optionIndex)) {
+          currentQ.correctOptions.push(optionIndex);
         }
       }
       continue;

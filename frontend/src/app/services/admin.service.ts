@@ -159,10 +159,10 @@ export class AdminService {
     );
   }
 
-  setCertificateApproval(attemptId: string, approved: boolean): Observable<any> {
+  setCertificateApproval(attemptId: string, approved: boolean, certificateLevel?: string): Observable<any> {
     return this.http.post<any>(
       `${this.apiUrl}/attempts/${attemptId}/certificate-approval`,
-      { approved },
+      { approved, certificateLevel },
       { headers: this.getAuthHeaders() }
     );
   }

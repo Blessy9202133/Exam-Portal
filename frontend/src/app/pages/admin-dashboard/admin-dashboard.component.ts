@@ -685,15 +685,21 @@ import { AuthService } from '../../services/auth.service';
                           <i class="bi bi-unlock-fill me-1"></i> Enable
                         </button>
 
-                        <!-- Grant Re-attempt (+1) button (when employee actually used/wrote an attempt) -->
+                        <!-- Grant Re-attempt (+1) button (Super Admin: max 1 time; Master Admin: multiple times) -->
                         <button
                           class="btn btn-warning btn-sm text-dark px-2.5 py-1 fw-bold shadow-xs"
-                          *ngIf="emp.examAccess?.attemptsUsed > 0"
+                          *ngIf="emp.examAccess?.attemptsUsed > 0 && canGrantReattempt(emp)"
                           (click)="openGrantReattemptModal(emp)"
                           title="Grant permission for 1 more attempt (comment required)"
                         >
                           <i class="bi bi-arrow-repeat me-1"></i> Grant Re-attempt (+1)
                         </button>
+                        <span
+                          *ngIf="emp.examAccess?.attemptsUsed > 0 && !canGrantReattempt(emp)"
+                          class="badge bg-secondary-subtle text-secondary border px-2 py-1"
+                        >
+                          1 Attempt Used
+                        </span>
 
                         <!-- Revoke button (when link active) -->
                         <button
@@ -745,51 +751,177 @@ import { AuthService } from '../../services/auth.service';
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let attempt of allAttempts">
-                  <td class="ps-3 fw-bold">{{ attempt.employeeName }}</td>
-                  <td><code>{{ attempt.employeeId }}</code></td>
-                  <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ attempt.department }}</span></td>
-                  <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ attempt.level }}</span></td>
-                  <td class="fw-bold">{{ attempt.score }} / {{ attempt.totalQuestions }}</td>
-                  <td>{{ attempt.percentage }}%</td>
-                  <td>
-                    <span class="badge px-2.5 py-1" [ngClass]="attempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
-                      {{ attempt.status }}
-                    </span>
-                  </td>
-                  <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
-                  <td class="pe-3 text-end">
-                    <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">
-                      Not Eligible
-                    </span>
-                    <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1">
-                      <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                        <i class="bi bi-patch-check-fill me-1"></i>Approved
+                <ng-container *ngFor="let group of groupedAttempts">
+                  <!-- Main Employee Row (Latest Attempt + Attempt Count) -->
+                  <tr [class.table-active]="group.expanded">
+                    <td class="ps-3 fw-bold">
+                      <div class="d-flex align-items-center gap-2">
+                        <span>{{ group.employeeName }}</span>
+                        <button
+                          *ngIf="group.attempts.length > 1"
+                          type="button"
+                          class="btn btn-outline-primary btn-sm py-0 px-2 rounded-pill fw-semibold"
+                          style="font-size: 0.72rem;"
+                          (click)="group.expanded = !group.expanded"
+                          title="Click to expand all attempts by this employee"
+                        >
+                          <i class="bi me-1" [ngClass]="group.expanded ? 'bi-chevron-up' : 'bi-folder2-open'"></i>
+                          {{ group.attempts.length }} Attempts
+                        </button>
+                      </div>
+                    </td>
+                    <td><code>{{ group.employeeId }}</code></td>
+                    <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ group.latestAttempt.department }}</span></td>
+                    <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ group.latestAttempt.level }}</span></td>
+                    <td class="fw-bold">{{ group.latestAttempt.score }} / {{ group.latestAttempt.totalQuestions }}</td>
+                    <td>{{ group.latestAttempt.percentage }}%</td>
+                    <td>
+                      <span class="badge px-2.5 py-1" [ngClass]="group.latestAttempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
+                        {{ group.latestAttempt.status }}
                       </span>
-                      <button
-                        *ngIf="!attempt.certificateApproved"
-                        class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
-                        (click)="toggleCertificateApproval(attempt, true)"
-                        title="Allow candidate to upload photo and download certificate"
-                      >
-                        <i class="bi bi-award me-1"></i>Approve Certificate
-                      </button>
-                      <button
-                        *ngIf="attempt.certificateApproved"
-                        class="btn btn-outline-danger btn-sm px-2 py-1"
-                        (click)="toggleCertificateApproval(attempt, false)"
-                        title="Revoke certificate download access"
-                      >
-                        Revoke
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-                <tr *ngIf="allAttempts.length === 0 && !isDataLoading">
+                    </td>
+                    <td class="text-muted small">{{ group.latestAttempt.completedAt | date: 'short' }}</td>
+                    <td class="pe-3 text-end">
+                      <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                        <button
+                          *ngIf="group.latestAttempt.proctoringSnapshots?.length > 0"
+                          class="btn btn-outline-info btn-sm px-2 py-1"
+                          (click)="openSnapshotsModal(group.latestAttempt)"
+                          title="View captured proctoring snapshots"
+                        >
+                          <i class="bi bi-camera-video me-1"></i>{{ group.latestAttempt.proctoringSnapshots.length }} Photos
+                        </button>
+                        <span *ngIf="group.latestAttempt.status !== 'PASSED'" class="text-muted small">
+                          Not Eligible
+                        </span>
+                        <div *ngIf="group.latestAttempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
+                          <select
+                            *ngIf="!group.latestAttempt.certificateApproved"
+                            class="form-select form-select-sm"
+                            style="width: 105px;"
+                            [(ngModel)]="group.latestAttempt.selectedCertLevel"
+                          >
+                            <option value="Level - 1">Level - 1</option>
+                            <option value="Level - 2">Level - 2</option>
+                            <option value="Level - 3">Level - 3</option>
+                          </select>
+                          <span *ngIf="group.latestAttempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                            <i class="bi bi-patch-check-fill me-1"></i>Approved ({{ group.latestAttempt.certificateLevel || 'Level - 1' }})
+                          </span>
+                          <button
+                            *ngIf="!group.latestAttempt.certificateApproved"
+                            class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
+                            (click)="toggleCertificateApproval(group.latestAttempt, true)"
+                            title="Allow candidate to upload photo and download certificate"
+                          >
+                            <i class="bi bi-award me-1"></i>Approve
+                          </button>
+                          <button
+                            *ngIf="group.latestAttempt.certificateApproved"
+                            class="btn btn-outline-danger btn-sm px-2 py-1"
+                            (click)="toggleCertificateApproval(group.latestAttempt, false)"
+                            title="Revoke certificate download access"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Expanded Previous Attempts Sub-Rows (when employee wrote > 1 time) -->
+                  <ng-container *ngIf="group.expanded">
+                    <tr *ngFor="let attempt of group.attempts; let idx = index" class="bg-light">
+                      <td class="ps-4 text-muted">
+                        <i class="bi bi-arrow-return-right me-1"></i>
+                        Attempt #{{ group.attempts.length - idx }}
+                        <span *ngIf="idx === 0" class="badge bg-primary-subtle text-primary ms-1">Latest</span>
+                      </td>
+                      <td><code>{{ attempt.employeeId }}</code></td>
+                      <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ attempt.department }}</span></td>
+                      <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ attempt.level }}</span></td>
+                      <td class="fw-bold">{{ attempt.score }} / {{ attempt.totalQuestions }}</td>
+                      <td>{{ attempt.percentage }}%</td>
+                      <td>
+                        <span class="badge px-2.5 py-1" [ngClass]="attempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
+                          {{ attempt.status }}
+                        </span>
+                      </td>
+                      <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
+                      <td class="pe-3 text-end">
+                        <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                          <button
+                            *ngIf="attempt.proctoringSnapshots?.length > 0"
+                            class="btn btn-outline-info btn-sm px-2 py-1"
+                            (click)="openSnapshotsModal(attempt)"
+                          >
+                            <i class="bi bi-camera-video me-1"></i>{{ attempt.proctoringSnapshots.length }} Photos
+                          </button>
+                          <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">Not Eligible</span>
+                          <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
+                            <select
+                              *ngIf="!attempt.certificateApproved"
+                              class="form-select form-select-sm"
+                              style="width: 105px;"
+                              [(ngModel)]="attempt.selectedCertLevel"
+                            >
+                              <option value="Level - 1">Level - 1</option>
+                              <option value="Level - 2">Level - 2</option>
+                              <option value="Level - 3">Level - 3</option>
+                            </select>
+                            <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                              <i class="bi bi-patch-check-fill me-1"></i>Approved ({{ attempt.certificateLevel || 'Level - 1' }})
+                            </span>
+                            <button
+                              *ngIf="!attempt.certificateApproved"
+                              class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
+                              (click)="toggleCertificateApproval(attempt, true)"
+                            >
+                              <i class="bi bi-award me-1"></i>Approve
+                            </button>
+                            <button
+                              *ngIf="attempt.certificateApproved"
+                              class="btn btn-outline-danger btn-sm px-2 py-1"
+                              (click)="toggleCertificateApproval(attempt, false)"
+                            >
+                              Revoke
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </ng-container>
+                </ng-container>
+                <tr *ngIf="groupedAttempts.length === 0 && !isDataLoading">
                   <td colspan="9" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Proctoring Snapshots Modal -->
+    <div class="modal fade show d-block bg-dark bg-opacity-50" tabIndex="-1" *ngIf="showSnapshotsModal" style="z-index: 1065;">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+          <div class="modal-header bg-dark text-white py-3 px-4 rounded-top-4">
+            <h5 class="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
+              <i class="bi bi-camera-video-fill text-info fs-5"></i>
+              Proctoring Snapshots: {{ snapshotAttempt?.employeeName }} ({{ snapshotAttempt?.employeeId }})
+            </h5>
+            <button type="button" class="btn-close btn-close-white" (click)="showSnapshotsModal = false"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div class="row g-3">
+              <div class="col-6 col-md-4" *ngFor="let snap of snapshotAttempt?.proctoringSnapshots; let i = index">
+                <div class="border rounded-3 p-1.5 bg-light text-center">
+                  <img [src]="resolveSnapUrl(snap)" class="img-fluid rounded-2" style="max-height: 180px; object-fit: cover;" alt="Snapshot {{ i + 1 }}" />
+                  <small class="text-muted d-block mt-1">Snapshot #{{ i + 1 }}</small>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1539,7 +1671,8 @@ export class AdminDashboardComponent implements OnInit {
 
     this.adminService.getAllAttempts().subscribe({
       next: (res) => {
-        this.allAttempts = res;
+        this.allAttempts = res || [];
+        this.buildGroupedAttempts();
         this.cdr.detectChanges();
       },
       error: () => {},
@@ -2127,10 +2260,43 @@ export class AdminDashboardComponent implements OnInit {
     });
   }
 
+  canGrantReattempt(emp: any): boolean {
+    if (this.isFullAdmin) return true;
+    const superCount = emp?.examAccess?.superAdminReattemptCount || 0;
+    const used = emp?.examAccess?.attemptsUsed || 0;
+    return superCount < 1 && used < 2;
+  }
+
+  groupedAttempts: any[] = [];
+
+  buildGroupedAttempts(): void {
+    const levelMap: Record<string, string> = { L1: 'Level - 1', L2: 'Level - 2', L3: 'Level - 3' };
+    const map = new Map<string, any>();
+    for (const attempt of this.allAttempts || []) {
+      attempt.selectedCertLevel =
+        attempt.certificateLevel || levelMap[attempt.level] || 'Level - 1';
+      const key = attempt.employeeId || attempt.employeeName || attempt._id;
+      if (!map.has(key)) {
+        map.set(key, {
+          employeeId: attempt.employeeId,
+          employeeName: attempt.employeeName,
+          latestAttempt: attempt,
+          attempts: [attempt],
+          expanded: false,
+        });
+      } else {
+        map.get(key).attempts.push(attempt);
+      }
+    }
+    this.groupedAttempts = Array.from(map.values());
+  }
+
   toggleCertificateApproval(attempt: any, approved: boolean): void {
-    this.adminService.setCertificateApproval(attempt._id, approved).subscribe({
+    const certLevel = attempt.selectedCertLevel || 'Level - 1';
+    this.adminService.setCertificateApproval(attempt._id, approved, certLevel).subscribe({
       next: (res) => {
         attempt.certificateApproved = approved;
+        attempt.certificateLevel = res.attempt?.certificateLevel || (approved ? certLevel : '');
         attempt.certificateApprovedBy = res.attempt?.certificateApprovedBy || '';
         this.cdr.detectChanges();
       },
@@ -2138,5 +2304,20 @@ export class AdminDashboardComponent implements OnInit {
         alert(err.error?.message || 'Failed to update certificate approval.');
       },
     });
+  }
+
+  showSnapshotsModal = false;
+  snapshotAttempt: any = null;
+
+  openSnapshotsModal(attempt: any): void {
+    this.snapshotAttempt = attempt;
+    this.showSnapshotsModal = true;
+  }
+
+  resolveSnapUrl(url: string): string {
+    if (!url) return '';
+    const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
+    const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
+    return relativeMatch ? `${apiBase}${relativeMatch[0]}` : url;
   }
 }
