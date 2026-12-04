@@ -44,16 +44,6 @@ const startExam = async (req, res) => {
           status: examAccess.status || 'LOCKED',
         });
       }
-
-      // Consume one attempt immediately upon generating/starting the exam
-      employee.examAccess.attemptsUsed = (employee.examAccess.attemptsUsed || 0) + 1;
-      employee.examAccess.status = 'IN_PROGRESS';
-      employee.examAccess.lastAttemptAt = new Date();
-      // If user has consumed all allowed attempts, mark link inactive so extra attempts cannot be initiated
-      if (employee.examAccess.attemptsUsed >= employee.examAccess.attemptsAllowed) {
-        employee.examAccess.isLinkActive = false;
-      }
-      await employee.save();
     }
 
     // Define difficulty quota based on Level
@@ -83,7 +73,7 @@ const startExam = async (req, res) => {
     // Combine all sampled questions
     let allQuestions = [...easyQuestions, ...moderateQuestions, ...toughQuestions];
 
-    // Fallback 1: If department bank has fewer questions than quota, fill with any difficulty in department
+    // Fallback: If department bank has fewer questions than quota, fill with any difficulty in the same department only
     if (allQuestions.length < 25) {
       const existingIds = allQuestions.map((q) => q._id);
       const remainingNeeded = 25 - allQuestions.length;
@@ -94,18 +84,24 @@ const startExam = async (req, res) => {
       allQuestions = [...allQuestions, ...fallbackQuestions];
     }
 
-    // Fallback 2: If department still has fewer than 25 questions, fill with general/other department questions
-    if (allQuestions.length < 25) {
-      const existingIds = allQuestions.map((q) => q._id);
-      const remainingNeeded = 25 - allQuestions.length;
-      const globalFallbackQuestions = await Question.aggregate([
-        { $match: { _id: { $nin: existingIds } } },
-        { $sample: { size: remainingNeeded } },
-      ]);
-      allQuestions = [...allQuestions, ...globalFallbackQuestions];
+    if (allQuestions.length === 0) {
+      return res.status(404).json({
+        message: `No questions found for your department (${department}). Please contact Admin to upload questions for this department.`,
+      });
     }
 
-    // Jumble/Shuffle all 25 questions
+    // Consume one attempt only after verifying questions exist for this department
+    if (employee.role !== 'ADMIN') {
+      employee.examAccess.attemptsUsed = (employee.examAccess.attemptsUsed || 0) + 1;
+      employee.examAccess.status = 'IN_PROGRESS';
+      employee.examAccess.lastAttemptAt = new Date();
+      if (employee.examAccess.attemptsUsed >= employee.examAccess.attemptsAllowed) {
+        employee.examAccess.isLinkActive = false;
+      }
+      await employee.save();
+    }
+
+    // Jumble/Shuffle all department questions
     const shuffledQuestions = shuffleArray(allQuestions);
 
     // Prepare questions for frontend: Shuffle options & record mapping, strip correct answers
