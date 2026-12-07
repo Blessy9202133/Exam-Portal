@@ -13,20 +13,20 @@ const shuffleArray = (array) => {
   return arr;
 };
 
-// Determine exam level based on attempt history & 3-month progression:
-// First time (or retake within 3 months via revoke/reattempt): L1
-// After 3 months from L1 -> L2; after 3 months from L2 -> L3
+// Determine exam level based on PASSED attempt history & 3-month progression:
+// First time (or until passing L1): L1
+// After 3 months from passing L1 -> L2; after 3 months from passing L2 -> L3
 const resolveExamLevelForEmployee = async (employeeObjectId) => {
-  const lastAttempt = await ExamAttempt.findOne({ employee: employeeObjectId })
+  const lastPassedAttempt = await ExamAttempt.findOne({ employee: employeeObjectId, status: 'PASSED' })
     .sort({ completedAt: -1 })
     .select('level completedAt createdAt');
 
-  if (!lastAttempt) {
+  if (!lastPassedAttempt) {
     return 'L1';
   }
 
-  const currentLevel = ['L1', 'L2', 'L3'].includes(lastAttempt.level) ? lastAttempt.level : 'L1';
-  const threeMonthsLater = new Date(lastAttempt.completedAt || lastAttempt.createdAt || Date.now());
+  const currentLevel = ['L1', 'L2', 'L3'].includes(lastPassedAttempt.level) ? lastPassedAttempt.level : 'L1';
+  const threeMonthsLater = new Date(lastPassedAttempt.completedAt || lastPassedAttempt.createdAt || Date.now());
   threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
 
   if (new Date() >= threeMonthsLater) {
