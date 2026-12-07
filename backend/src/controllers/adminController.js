@@ -11,6 +11,7 @@ const {
 } = require('../utils/templateGenerator');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { sendExamEnabledEmail } = require('../utils/mailer');
 
 // Primary Master Admin Employee ID from environment
 const PRIMARY_ADMIN_ID = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
@@ -686,6 +687,7 @@ const enableExamLinks = async (req, res) => {
       return res.status(404).json({ message: 'No matching employee accounts found under your management.' });
     }
 
+    const origin = req.headers.origin || null;
     let updatedCount = 0;
     for (const emp of employees) {
       if (!emp.examAccess) {
@@ -708,6 +710,16 @@ const enableExamLinks = async (req, res) => {
       emp.examAccess.accessCode = crypto.randomBytes(4).toString('hex').toUpperCase();
       emp.examAccess.adminRemark = remark || 'Exam link enabled by Manager (1 attempt)';
       await emp.save();
+      if (emp.email) {
+        sendExamEnabledEmail({
+          to: emp.email,
+          employeeName: emp.name,
+          employeeId: emp.employeeId,
+          department: emp.department,
+          origin,
+          isReattempt: false,
+        });
+      }
       updatedCount++;
     }
 
@@ -757,6 +769,7 @@ const grantReattempt = async (req, res) => {
       return res.status(404).json({ message: 'No matching employee accounts found under your management.' });
     }
 
+    const origin = req.headers.origin || null;
     let updatedCount = 0;
     for (const emp of employees) {
       if (!emp.examAccess) {
@@ -779,6 +792,17 @@ const grantReattempt = async (req, res) => {
       emp.examAccess.reattemptReason = reasonText;
       emp.examAccess.lastReattemptGrantedAt = new Date();
       await emp.save();
+      if (emp.email) {
+        sendExamEnabledEmail({
+          to: emp.email,
+          employeeName: emp.name,
+          employeeId: emp.employeeId,
+          department: emp.department,
+          origin,
+          isReattempt: true,
+          reason: reasonText,
+        });
+      }
       updatedCount++;
     }
 

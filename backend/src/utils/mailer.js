@@ -174,4 +174,53 @@ async function sendPasswordResetEmail({ to, employeeName, resetToken, origin }) 
   return { success: true, queued: true, messageId: info.messageId };
 }
 
-module.exports = { sendPasswordResetEmail, enqueueEmail, enqueueEmailAndWait, getMailConfig };
+/**
+ * Queues an email notifying an employee that their exam link (or re-attempt) has been enabled.
+ */
+function sendExamEnabledEmail({ to, employeeName, employeeId, department, origin, isReattempt = false, reason = '' }) {
+  if (!to || !String(to).includes('@')) return;
+  const { fromEmail } = getMailConfig();
+  const appOrigin = (process.env.APP_URL || origin || 'http://localhost:4200').replace(/\/$/, '');
+  const portalLink = `${appOrigin}/login`;
+
+  const subject = isReattempt
+    ? `Exam Re-attempt Authorized (${department || 'Assessment'}) - HBL Assessment Portal`
+    : `Exam Link Activated (${department || 'Assessment'}) - HBL Assessment Portal`;
+
+  const headline = isReattempt
+    ? `A re-attempt for your <strong>${department || ''}</strong> online assessment has been authorized by your Reporting Manager / Administrator.`
+    : `Your online assessment link for <strong>${department || ''}</strong> has been enabled by your Reporting Manager / Administrator (<strong>1 attempt</strong> available).`;
+
+  const reasonBlock = isReattempt && reason
+    ? `<p style="font-size: 14px; color: #475569; margin-bottom: 16px;"><strong>Reason:</strong> ${reason}</p>`
+    : '';
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+    </head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;">
+      <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+        <div style="background-color: #1e3a8a; padding: 24px; text-align: center;">
+          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;">HBL ASSESSMENT PORTAL</h1>
+        </div>
+        <div style="padding: 32px 24px;">
+          <div style="font-size: 16px; font-weight: 600; margin-bottom: 16px; color: #0f172a;">Hello ${employeeName || 'Colleague'} (${employeeId || ''}),</div>
+          <p style="font-size: 15px; line-height: 1.5; color: #334155; margin-bottom: 16px;">${headline}</p>
+          ${reasonBlock}
+          <p style="font-size: 14px; line-height: 1.5; color: #475569; margin-bottom: 24px;">Click the button below to sign in and begin your assessment:</p>
+          <div style="text-align: center; margin: 28px 0;">
+            <a href="${portalLink}" target="_blank" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; text-decoration: none; padding: 12px 30px; border-radius: 8px; font-weight: 700; font-size: 15px;">Open Assessment Portal</a>
+          </div>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  enqueueEmail({ from: fromEmail, to, subject, html }, portalLink);
+}
+
+module.exports = { sendPasswordResetEmail, sendExamEnabledEmail, enqueueEmail, enqueueEmailAndWait, getMailConfig };
