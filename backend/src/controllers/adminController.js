@@ -228,10 +228,8 @@ const uploadQuestionsFile = async (req, res) => {
 
     if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
       parsedQuestions = await parseExcelDocument(req.file.buffer, targetDepartment);
-    } else if (fileName.endsWith('.docx')) {
-      parsedQuestions = await parseWordDocument(req.file.buffer, targetDepartment);
     } else {
-      return res.status(400).json({ message: 'Unsupported file type. Please upload a Word (.docx) or Excel (.xlsx) file.' });
+      return res.status(400).json({ message: 'Unsupported file type. Please upload an Excel (.xlsx or .xls) file.' });
     }
 
     if (parsedQuestions.length === 0) {

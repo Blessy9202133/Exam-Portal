@@ -118,105 +118,121 @@ import { AuthService } from '../../services/auth.service';
               <i class="bi bi-building me-2 text-primary"></i>
               {{ isSuperAdminOrHod ? (hodDepartment + ' Department Question Management') : 'Department Question Management' }}
             </h6>
-            <small class="text-muted" *ngIf="isFullAdmin">Showing {{ filteredDeptStats.length }} of {{ stats?.deptStats?.length || 0 }} Excel & Database Departments</small>
-            <small class="text-muted" *ngIf="isSuperAdminOrHod">Dedicated question bank upload and management card for {{ hodDepartment }} department</small>
+            <small class="text-muted" *ngIf="isFullAdmin">Showing {{ filteredDeptStats.length }} of {{ stats?.deptStats?.length || 0 }} Departments</small>
+            <small class="text-muted" *ngIf="isSuperAdminOrHod">Download the Excel template once, then upload or export question banks per category</small>
           </div>
 
-          <!-- Search & Filter Controls: Only shown for Full Admin -->
-          <div class="d-flex flex-wrap align-items-center gap-2" *ngIf="isFullAdmin">
-            <div class="input-group input-group-sm" style="width: 260px;">
-              <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
-              <input 
-                type="text" 
-                class="form-control" 
-                placeholder="Search departments..." 
-                [(ngModel)]="deptSearchTerm" 
-              />
-              <button *ngIf="deptSearchTerm" class="btn btn-outline-secondary" (click)="deptSearchTerm = ''">
-                <i class="bi bi-x"></i>
-              </button>
-            </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <!-- Single Shared Excel Template Download Button -->
+            <button
+              class="btn btn-outline-success btn-sm fw-bold d-flex align-items-center gap-1 shadow-xs"
+              (click)="downloadExcelTemplate(hodDepartment || 'Question_Bank')"
+            >
+              <i class="bi bi-file-earmark-excel-fill"></i>
+              <span>Download Excel Template (.xlsx)</span>
+            </button>
 
-            <div class="btn-group btn-group-sm" role="group">
-              <button 
-                class="btn" 
-                [ngClass]="deptFilterMode === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'"
-                (click)="deptFilterMode = 'ALL'"
-              >
-                All ({{ stats?.deptStats?.length || 0 }})
-              </button>
-              <button 
-                class="btn" 
-                [ngClass]="deptFilterMode === 'ACTIVE' ? 'btn-success' : 'btn-outline-secondary'"
-                (click)="deptFilterMode = 'ACTIVE'"
-              >
-                Active
-              </button>
-              <button 
-                class="btn" 
-                [ngClass]="deptFilterMode === 'EMPTY' ? 'btn-secondary' : 'btn-outline-secondary'"
-                (click)="deptFilterMode = 'EMPTY'"
-              >
-                Empty
-              </button>
-            </div>
+            <!-- Search & Filter Controls: Only shown for Full Admin -->
+            <ng-container *ngIf="isFullAdmin">
+              <div class="input-group input-group-sm" style="width: 240px;">
+                <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                <input
+                  type="text"
+                  class="form-control"
+                  placeholder="Search departments..."
+                  [(ngModel)]="deptSearchTerm"
+                />
+                <button *ngIf="deptSearchTerm" class="btn btn-outline-secondary" (click)="deptSearchTerm = ''">
+                  <i class="bi bi-x"></i>
+                </button>
+              </div>
+
+              <div class="btn-group btn-group-sm" role="group">
+                <button
+                  class="btn"
+                  [ngClass]="deptFilterMode === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'"
+                  (click)="deptFilterMode = 'ALL'"
+                >
+                  All ({{ stats?.deptStats?.length || 0 }})
+                </button>
+                <button
+                  class="btn"
+                  [ngClass]="deptFilterMode === 'ACTIVE' ? 'btn-success' : 'btn-outline-secondary'"
+                  (click)="deptFilterMode = 'ACTIVE'"
+                >
+                  Active
+                </button>
+                <button
+                  class="btn"
+                  [ngClass]="deptFilterMode === 'EMPTY' ? 'btn-secondary' : 'btn-outline-secondary'"
+                  (click)="deptFilterMode = 'EMPTY'"
+                >
+                  Empty
+                </button>
+              </div>
+            </ng-container>
           </div>
         </div>
 
-        <div class="row g-3.5 justify-content-start mb-4" *ngIf="stats?.deptStats">
-          <div class="col-md-6 col-lg-4" *ngFor="let d of filteredDeptStats">
-            <div class="card border-0 shadow-xs rounded-4 p-3 bg-white text-center h-100 border-top border-4 border-primary">
-              <!-- Centered Department Name & Status Badge -->
-              <div class="d-flex flex-column align-items-center mb-2">
-                <div class="d-flex align-items-center gap-2 mb-1 justify-content-center flex-wrap">
-                  <h6 class="fw-bold text-dark mb-0">{{ d.department }}</h6>
-                  <span class="badge px-2 py-0.5 fs-7" [ngClass]="d.questionCount > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary'">
-                    {{ d.questionCount > 0 ? 'Active' : 'Empty' }}
-                  </span>
-                </div>
-                <small class="text-muted small">
-                  <i class="bi bi-people me-1"></i>{{ d.employeeCount || 0 }} Employees
-                </small>
-              </div>
-
-              <!-- Centered Question Count -->
-              <div class="py-1 px-3 bg-light rounded-3 d-inline-block mx-auto mb-3">
-                <span class="fs-4 fw-bold text-primary">{{ d.questionCount }}</span>
-                <small class="fs-6 text-muted ms-1 fw-normal">Active Questions</small>
-              </div>
-
-              <!-- Centered Action Buttons -->
-              <div class="d-flex flex-column gap-2 mt-auto">
-                <!-- Download Existing Active Database Question Data -->
-                <button 
-                  class="btn btn-success btn-sm fw-bold w-100 shadow-xs d-flex align-items-center justify-content-center gap-1" 
-                  (click)="exportActiveQuestions(d.department)"
-                  [disabled]="d.questionCount === 0"
-                >
-                  <i class="bi bi-download"></i> Export Active Questions (.xlsx)
-                </button>
-
-                <!-- Blank Excel & Word Template Download -->
-                <div class="btn-group btn-group-sm w-100">
-                  <button class="btn btn-outline-secondary fw-semibold d-flex align-items-center justify-content-center gap-1" (click)="downloadExcelTemplate(d.department)">
-                    <i class="bi bi-file-earmark-excel text-success"></i> Excel
-                  </button>
-                  <button class="btn btn-outline-secondary fw-semibold d-flex align-items-center justify-content-center gap-1" (click)="downloadWordTemplate(d.department)">
-                    <i class="bi bi-file-earmark-word text-primary"></i> Word
-                  </button>
-                </div>
-
-                <!-- Upload Fresh Question File -->
-                <button class="btn btn-primary btn-sm fw-bold w-100 d-flex align-items-center justify-content-center gap-1 shadow-xs" (click)="openUploadModal(d.department)">
-                  <i class="bi bi-cloud-arrow-up-fill"></i> Upload File
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div *ngIf="filteredDeptStats.length === 0" class="col-12 text-center py-5 text-muted">
-            <i class="bi bi-search fs-1 d-block mb-2"></i>
-            <p class="mb-0 fw-semibold">No departments match your search "{{ deptSearchTerm }}".</p>
+        <!-- Clean Table Template for Department Question Management -->
+        <div class="card border-0 shadow-xs rounded-4 overflow-hidden mb-4" *ngIf="stats?.deptStats">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-4">Department / Category</th>
+                  <th>Status</th>
+                  <th class="text-center">Employees</th>
+                  <th class="text-center">Active Questions</th>
+                  <th class="pe-4 text-end">Question Bank Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let d of filteredDeptStats">
+                  <td class="ps-4 fw-bold text-dark">{{ d.department }}</td>
+                  <td>
+                    <span
+                      class="badge px-2.5 py-1"
+                      [ngClass]="d.questionCount > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary'"
+                    >
+                      {{ d.questionCount > 0 ? 'Active' : 'Empty' }}
+                    </span>
+                  </td>
+                  <td class="text-center fw-semibold text-muted">
+                    <i class="bi bi-people me-1"></i>{{ d.employeeCount || 0 }}
+                  </td>
+                  <td class="text-center">
+                    <span class="fw-bold text-primary fs-6">{{ d.questionCount }}</span>
+                  </td>
+                  <td class="pe-4 text-end">
+                    <div class="d-inline-flex align-items-center gap-2">
+                      <button
+                        class="btn btn-outline-success btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+                        (click)="exportActiveQuestions(d.department)"
+                        [disabled]="d.questionCount === 0"
+                        title="Export existing questions for this department"
+                      >
+                        <i class="bi bi-download"></i>
+                        <span>Export (.xlsx)</span>
+                      </button>
+                      <button
+                        class="btn btn-primary btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-xs"
+                        (click)="openUploadModal(d.department)"
+                      >
+                        <i class="bi bi-cloud-arrow-up-fill"></i>
+                        <span>Upload Excel</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="filteredDeptStats.length === 0">
+                  <td colspan="5" class="text-center py-5 text-muted">
+                    <i class="bi bi-search fs-2 d-block mb-2"></i>
+                    No departments match your search "{{ deptSearchTerm }}".
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -999,8 +1015,8 @@ import { AuthService } from '../../services/auth.service';
             </div>
 
             <div class="mb-3">
-              <label class="form-label fw-semibold small">Select File (.xlsx or .docx)</label>
-              <input type="file" class="form-control form-control-sm" (change)="onFileSelected($event)" accept=".xlsx, .xls, .docx" />
+              <label class="form-label fw-semibold small">Select Excel File (.xlsx or .xls)</label>
+              <input type="file" class="form-control form-control-sm" (change)="onFileSelected($event)" accept=".xlsx, .xls" />
             </div>
 
             <div class="p-3 border border-2 border-dashed rounded-3 bg-light text-center small mb-3">
@@ -1976,12 +1992,12 @@ export class AdminDashboardComponent implements OnInit {
 
   onFileSelected(event: any): void {
     const file = event.target.files[0];
-    if (file && (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.docx'))) {
+    if (file && (file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.xls'))) {
       this.selectedFile = file;
       this.uploadErrMsg = '';
     } else {
       this.selectedFile = null;
-      this.uploadErrMsg = 'Please select a valid Excel (.xlsx) or Word (.docx) file.';
+      this.uploadErrMsg = 'Please select a valid Excel (.xlsx or .xls) file.';
     }
   }
 
