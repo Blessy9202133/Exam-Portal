@@ -117,10 +117,13 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ctx.font = 'bold 22px Inter, Arial, sans-serif';
   ctx.fillText(`Employee ID: ${attempt?.employeeId || '-'}`, textCenterX, 396);
 
+  const levelLabelMap: Record<string, string> = { L1: 'Level - 1', L2: 'Level - 2', L3: 'Level - 3' };
+  const certLevel = levelLabelMap[attempt?.level] || attempt?.level || 'Level - 1';
+
   ctx.fillStyle = '#333333';
   ctx.font = '24px Inter, Arial, sans-serif';
   ctx.fillText(
-    'for successfully completing the Online Competency Assessment',
+    `for successfully completing ${certLevel} of the Online Competency Assessment`,
     textCenterX,
     475
   );
