@@ -795,18 +795,8 @@ import { AuthService } from '../../services/auth.service';
                           Not Eligible
                         </span>
                         <div *ngIf="group.latestAttempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
-                          <select
-                            *ngIf="!group.latestAttempt.certificateApproved"
-                            class="form-select form-select-sm"
-                            style="width: 105px;"
-                            [(ngModel)]="group.latestAttempt.selectedCertLevel"
-                          >
-                            <option value="Level - 1">Level - 1</option>
-                            <option value="Level - 2">Level - 2</option>
-                            <option value="Level - 3">Level - 3</option>
-                          </select>
                           <span *ngIf="group.latestAttempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                            <i class="bi bi-patch-check-fill me-1"></i>Approved ({{ group.latestAttempt.certificateLevel || 'Level - 1' }})
+                            <i class="bi bi-patch-check-fill me-1"></i>Approved
                           </span>
                           <button
                             *ngIf="!group.latestAttempt.certificateApproved"
@@ -859,18 +849,8 @@ import { AuthService } from '../../services/auth.service';
                           </button>
                           <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">Not Eligible</span>
                           <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
-                            <select
-                              *ngIf="!attempt.certificateApproved"
-                              class="form-select form-select-sm"
-                              style="width: 105px;"
-                              [(ngModel)]="attempt.selectedCertLevel"
-                            >
-                              <option value="Level - 1">Level - 1</option>
-                              <option value="Level - 2">Level - 2</option>
-                              <option value="Level - 3">Level - 3</option>
-                            </select>
                             <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                              <i class="bi bi-patch-check-fill me-1"></i>Approved ({{ attempt.certificateLevel || 'Level - 1' }})
+                              <i class="bi bi-patch-check-fill me-1"></i>Approved
                             </span>
                             <button
                               *ngIf="!attempt.certificateApproved"
@@ -2270,11 +2250,8 @@ export class AdminDashboardComponent implements OnInit {
   groupedAttempts: any[] = [];
 
   buildGroupedAttempts(): void {
-    const levelMap: Record<string, string> = { L1: 'Level - 1', L2: 'Level - 2', L3: 'Level - 3' };
     const map = new Map<string, any>();
     for (const attempt of this.allAttempts || []) {
-      attempt.selectedCertLevel =
-        attempt.certificateLevel || levelMap[attempt.level] || 'Level - 1';
       const key = attempt.employeeId || attempt.employeeName || attempt._id;
       if (!map.has(key)) {
         map.set(key, {
@@ -2292,11 +2269,9 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   toggleCertificateApproval(attempt: any, approved: boolean): void {
-    const certLevel = attempt.selectedCertLevel || 'Level - 1';
-    this.adminService.setCertificateApproval(attempt._id, approved, certLevel).subscribe({
+    this.adminService.setCertificateApproval(attempt._id, approved).subscribe({
       next: (res) => {
         attempt.certificateApproved = approved;
-        attempt.certificateLevel = res.attempt?.certificateLevel || (approved ? certLevel : '');
         attempt.certificateApprovedBy = res.attempt?.certificateApprovedBy || '';
         this.cdr.detectChanges();
       },

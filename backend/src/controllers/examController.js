@@ -13,7 +13,32 @@ const shuffleArray = (array) => {
   return arr;
 };
 
-// Generate 25 questions dynamically based on Department and Level
+// Determine exam level based on attempt history & 3-month progression:
+// First time (or retake within 3 months via revoke/reattempt): L1
+// After 3 months from L1 -> L2; after 3 months from L2 -> L3
+const resolveExamLevelForEmployee = async (employeeObjectId) => {
+  const lastAttempt = await ExamAttempt.findOne({ employee: employeeObjectId })
+    .sort({ completedAt: -1 })
+    .select('level completedAt createdAt');
+
+  if (!lastAttempt) {
+    return 'L1';
+  }
+
+  const currentLevel = ['L1', 'L2', 'L3'].includes(lastAttempt.level) ? lastAttempt.level : 'L1';
+  const threeMonthsLater = new Date(lastAttempt.completedAt || lastAttempt.createdAt || Date.now());
+  threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
+
+  if (new Date() >= threeMonthsLater) {
+    if (currentLevel === 'L1') return 'L2';
+    if (currentLevel === 'L2') return 'L3';
+    return 'L3';
+  }
+
+  return currentLevel;
+};
+
+// Generate 25 questions dynamically based on Department (equal difficulty distribution for all levels)
 const startExam = async (req, res) => {
   try {
     const employeeId = req.user.id;
@@ -23,7 +48,8 @@ const startExam = async (req, res) => {
       return res.status(404).json({ message: 'Employee profile not found' });
     }
 
-    const { department, level } = employee;
+    const { department } = employee;
+    const level = await resolveExamLevelForEmployee(employee._id);
 
     // Strict Admin Access Control & Single Attempt Policy for Employees
     if (employee.role !== 'ADMIN') {
@@ -46,13 +72,8 @@ const startExam = async (req, res) => {
       }
     }
 
-    // Define difficulty quota based on Level
-    let quota = { easy: 10, moderate: 10, tough: 5 };
-    if (level === 'L2') {
-      quota = { easy: 5, moderate: 15, tough: 5 };
-    } else if (level === 'L3') {
-      quota = { easy: 5, moderate: 10, tough: 10 };
-    }
+    // Equal difficulty quota for all candidates: 10 Easy, 8 Moderate, 7 Tough
+    const quota = { easy: 10, moderate: 8, tough: 7 };
 
     // Use MongoDB $sample aggregation for random question sampling
     const [easyQuestions, moderateQuestions, toughQuestions] = await Promise.all([
@@ -251,13 +272,14 @@ const submitExam = async (req, res) => {
     const percentage = totalQuestions > 0 ? (totalScore / totalQuestions) * 100 : 0;
     const passPercentage = Number(process.env.PASS_PERCENTAGE || 40);
     const status = percentage >= passPercentage ? 'PASSED' : 'FAILED';
+    const effectiveLevel = await resolveExamLevelForEmployee(employee._id);
 
     const examAttempt = new ExamAttempt({
       employee: employee._id,
       employeeId: employee.employeeId,
       employeeName: employee.name,
       department: employee.department,
-      level: employee.level,
+      level: effectiveLevel,
       totalQuestions,
       score: totalScore,
       percentage: Math.round(percentage * 100) / 100,
@@ -279,9 +301,10 @@ const submitExam = async (req, res) => {
 
     await examAttempt.save();
 
-    // Mark employee exam status as COMPLETED
+    // Mark employee exam status as COMPLETED and sync effective level
     if (employee && employee.examAccess) {
       employee.examAccess.status = 'COMPLETED';
+      employee.level = effectiveLevel;
       await employee.save();
     }
 
