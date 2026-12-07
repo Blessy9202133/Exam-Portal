@@ -479,7 +479,7 @@ import { AuthService } from '../../services/auth.service';
           <div class="col-6 col-md-3">
             <div class="card border-0 shadow-xs rounded-4 p-3 bg-white text-center h-100 border-start border-4 border-secondary">
               <small class="text-muted fw-semibold text-uppercase small mb-1">Eligible Employees</small>
-              <div class="fs-3 fw-bold text-dark font-monospace">{{ examAccessList.length }}</div>
+              <div class="fs-3 fw-bold text-dark font-monospace">{{ deptFilteredExamAccessList.length }}</div>
               <small class="text-muted fs-7">total employee accounts</small>
             </div>
           </div>
@@ -1533,7 +1533,7 @@ export class AdminDashboardComponent implements OnInit {
     return Math.ceil(this.filteredEmployees.length / this.userPageSize) || 1;
   }
 
-  get filteredExamAccessList(): any[] {
+  get deptFilteredExamAccessList(): any[] {
     if (!this.examAccessList) return [];
     return this.examAccessList.filter((e: any) => {
       const term = this.examAccessSearchTerm.toLowerCase().trim();
@@ -1544,17 +1544,19 @@ export class AdminDashboardComponent implements OnInit {
         (e.email && e.email.toLowerCase().includes(term)) ||
         (e.designation && e.designation.toLowerCase().includes(term));
       const matchesDept = !this.examAccessDeptFilter || e.department === this.examAccessDeptFilter;
+      return matchesSearch && matchesDept;
+    });
+  }
+
+  get filteredExamAccessList(): any[] {
+    return this.deptFilteredExamAccessList.filter((e: any) => {
       const status = e.examAccess?.computedStatus || e.examAccess?.status || 'NOT_ASSIGNED';
-      const matchesStatus =
-        this.examAccessStatusFilter === 'ALL' ||
-        status === this.examAccessStatusFilter;
-      return matchesSearch && matchesDept && matchesStatus;
+      return this.examAccessStatusFilter === 'ALL' || status === this.examAccessStatusFilter;
     });
   }
 
   countExamStatus(status: string): number {
-    if (!this.examAccessList) return 0;
-    return this.examAccessList.filter(
+    return this.deptFilteredExamAccessList.filter(
       (e: any) => (e.examAccess?.computedStatus || e.examAccess?.status) === status
     ).length;
   }
