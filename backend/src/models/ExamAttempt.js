@@ -85,6 +85,10 @@ const examAttemptSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    nextPhaseNotifiedAt: {
+      type: Date,
+      default: null,
+    },
     cameraStatus: {
       type: String,
       default: 'NOT_CHECKED',

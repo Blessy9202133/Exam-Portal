@@ -12,6 +12,7 @@ const {
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { sendExamEnabledEmail } = require('../utils/mailer');
+const { getNextPhaseEligibility } = require('../utils/phaseReminderScheduler');
 
 // Primary Master Admin Employee ID from environment
 const PRIMARY_ADMIN_ID = (process.env.ADMIN_EMPLOYEE_ID || '123456').trim().toUpperCase();
@@ -600,7 +601,26 @@ const getExamAccessList = async (req, res) => {
       .select('-password')
       .sort({ createdAt: -1 });
 
+    const empIds = employees.map((emp) => emp._id);
+    const passedAttempts = await ExamAttempt.find({
+      employee: { $in: empIds },
+      status: 'PASSED',
+    })
+      .select('employee level completedAt createdAt')
+      .sort({ completedAt: -1, createdAt: -1 });
+
+    const latestPassedMap = new Map();
+    for (const attempt of passedAttempts) {
+      const key = String(attempt.employee);
+      if (!latestPassedMap.has(key)) {
+        latestPassedMap.set(key, attempt);
+      }
+    }
+
     const formatted = employees.map((emp) => {
+      const { dueForNextPhase, nextPhaseLabel } = getNextPhaseEligibility(
+        latestPassedMap.get(String(emp._id)) || null
+      );
       const access = emp.examAccess || {
         isLinkActive: false,
         accessCode: null,
@@ -643,6 +663,8 @@ const getExamAccessList = async (req, res) => {
         reportingManager: emp.reportingManager || '',
         reportingManagerId: emp.reportingManagerId || '',
         role: emp.role,
+        dueForNextPhase,
+        nextPhaseLabel,
         examAccess: {
           ...access,
           computedStatus,
@@ -693,10 +715,22 @@ const enableExamLinks = async (req, res) => {
       if (!emp.examAccess) {
         emp.examAccess = {};
       }
-      if (isSuperAdmin && (emp.examAccess.attemptsUsed || 0) >= 1) {
+      let nextPhaseInfo = { dueForNextPhase: false, nextPhaseLabel: '' };
+      if ((emp.examAccess.attemptsUsed || 0) >= 1) {
+        const latestPassed = await ExamAttempt.findOne({
+          employee: emp._id,
+          status: 'PASSED',
+        }).sort({ completedAt: -1, createdAt: -1 });
+        nextPhaseInfo = getNextPhaseEligibility(latestPassed);
+      }
+
+      if (isSuperAdmin && (emp.examAccess.attemptsUsed || 0) >= 1 && !nextPhaseInfo.dueForNextPhase) {
         return res.status(403).json({
           message: `Employee ${emp.name} (${emp.employeeId}) has already used an attempt. Please use "Grant Re-attempt (+1)" with a reason.`,
         });
+      }
+      if (nextPhaseInfo.dueForNextPhase) {
+        emp.examAccess.superAdminReattemptCount = 0;
       }
       emp.examAccess.isLinkActive = true;
       if (!emp.examAccess.attemptsAllowed || emp.examAccess.attemptsAllowed === 0) {
@@ -708,7 +742,11 @@ const enableExamLinks = async (req, res) => {
       emp.examAccess.status = 'LINK_ACTIVE';
       emp.examAccess.linkGeneratedAt = new Date();
       emp.examAccess.accessCode = crypto.randomBytes(4).toString('hex').toUpperCase();
-      emp.examAccess.adminRemark = remark || 'Exam link enabled by Manager (1 attempt)';
+      emp.examAccess.adminRemark =
+        remark ||
+        (nextPhaseInfo.dueForNextPhase
+          ? `${nextPhaseInfo.nextPhaseLabel} exam link enabled by Manager (1 attempt)`
+          : 'Exam link enabled by Manager (1 attempt)');
       await emp.save();
       if (emp.email) {
         sendExamEnabledEmail({

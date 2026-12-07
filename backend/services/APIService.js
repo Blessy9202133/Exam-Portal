@@ -7,11 +7,13 @@ const Service = require('./Service');
 const { ensureDBConnected } = require('../src/config/db');
 const Constants = require('../src/utils/Constants');
 const Helper = require('../src/utils/Helper');
+const { initPhaseReminderScheduler } = require('../src/utils/phaseReminderScheduler');
 
 function initialise() {
   const app = Service.getApp();
 
   Helper.createFolders();
+  initPhaseReminderScheduler();
 
   // Serve static uploaded question images/files (Primary: Constants.FOLDERS.FOLDER_DATA_ROOT, Fallback: local uploads)
   let uploadDir = Constants.FOLDERS.FOLDER_DATA_ROOT;

@@ -525,6 +525,24 @@ import { AuthService } from '../../services/auth.service';
           </div>
         </div>
 
+        <!-- 3-Month Next-Phase Eligibility Banner -->
+        <div
+          *ngIf="dueNextPhaseCount > 0"
+          class="alert alert-info border-info-subtle shadow-xs rounded-4 d-flex align-items-center justify-content-between gap-3 mb-4"
+          role="alert"
+        >
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-bell-fill fs-5 text-info-emphasis"></i>
+            <div>
+              <strong>Next Phase Exam Due (3+ Months Completed):</strong>
+              <span>
+                {{ dueNextPhaseCount }} employee(s) have completed 3 months since passing their previous phase and are eligible for their next phase exam. Click <strong>"Enable Phase II / Phase III"</strong> next to their name.
+              </span>
+            </div>
+          </div>
+          <span class="badge bg-info text-dark fw-bold px-3 py-2">{{ dueNextPhaseCount }} Due</span>
+        </div>
+
         <!-- Main Access Control Table Card -->
         <div class="card border-0 shadow-xs rounded-4">
           <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -676,6 +694,9 @@ import { AuthService } from '../../services/auth.service';
                       <span *ngIf="emp.examAccess?.computedStatus === 'NOT_ASSIGNED'" class="badge bg-secondary-subtle text-secondary px-2.5 py-1 fw-bold">
                         <i class="bi bi-dash-circle me-1"></i> DISABLED
                       </span>
+                      <span *ngIf="emp.dueForNextPhase" class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 ms-1 fw-bold">
+                        <i class="bi bi-calendar-check me-1"></i> {{ emp.nextPhaseLabel }} Due (3+ Mos)
+                      </span>
                     </td>
                     <td>
                       <div>
@@ -691,10 +712,20 @@ import { AuthService } from '../../services/auth.service';
                     </td>
                     <td class="pe-3 text-end">
                       <div class="d-inline-flex gap-1">
+                        <!-- Enable Next Phase button (3+ months completed since last PASSED phase) -->
+                        <button
+                          class="btn btn-info btn-sm text-dark px-2.5 py-1 fw-bold shadow-xs"
+                          *ngIf="!emp.examAccess?.isLinkActive && emp.dueForNextPhase"
+                          (click)="enableExamLinkSingle(emp)"
+                          [title]="'Enable ' + emp.nextPhaseLabel + ' exam link (3+ months completed)'"
+                        >
+                          <i class="bi bi-unlock-fill me-1"></i> Enable {{ emp.nextPhaseLabel }}
+                        </button>
+
                         <!-- Enable button (when link inactive AND no attempts used) -->
                         <button
                           class="btn btn-success btn-sm px-2.5 py-1 fw-bold shadow-xs"
-                          *ngIf="!emp.examAccess?.isLinkActive && (!emp.examAccess?.attemptsUsed || emp.examAccess?.attemptsUsed === 0)"
+                          *ngIf="!emp.examAccess?.isLinkActive && !emp.dueForNextPhase && (!emp.examAccess?.attemptsUsed || emp.examAccess?.attemptsUsed === 0)"
                           (click)="enableExamLinkSingle(emp)"
                           title="Enable exam link for 1 attempt"
                         >
@@ -704,14 +735,14 @@ import { AuthService } from '../../services/auth.service';
                         <!-- Grant Re-attempt (+1) button (Super Admin: max 1 time; Master Admin: multiple times) -->
                         <button
                           class="btn btn-warning btn-sm text-dark px-2.5 py-1 fw-bold shadow-xs"
-                          *ngIf="emp.examAccess?.attemptsUsed > 0 && canGrantReattempt(emp)"
+                          *ngIf="emp.examAccess?.attemptsUsed > 0 && !emp.dueForNextPhase && canGrantReattempt(emp)"
                           (click)="openGrantReattemptModal(emp)"
                           title="Grant permission for 1 more attempt (comment required)"
                         >
                           <i class="bi bi-arrow-repeat me-1"></i> Grant Re-attempt (+1)
                         </button>
                         <span
-                          *ngIf="emp.examAccess?.attemptsUsed > 0 && !canGrantReattempt(emp)"
+                          *ngIf="emp.examAccess?.attemptsUsed > 0 && !emp.dueForNextPhase && !canGrantReattempt(emp)"
                           class="badge bg-secondary-subtle text-secondary border px-2 py-1"
                         >
                           1 Attempt Used
@@ -1547,6 +1578,10 @@ export class AdminDashboardComponent implements OnInit {
   get userTotalPages(): number {
     if (this.userPageSize >= 10000) return 1;
     return Math.ceil(this.filteredEmployees.length / this.userPageSize) || 1;
+  }
+
+  get dueNextPhaseCount(): number {
+    return (this.examAccessList || []).filter((e: any) => e.dueForNextPhase && !e.examAccess?.isLinkActive).length;
   }
 
   get deptFilteredExamAccessList(): any[] {

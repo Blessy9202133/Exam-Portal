@@ -223,4 +223,73 @@ function sendExamEnabledEmail({ to, employeeName, employeeId, department, origin
   enqueueEmail({ from: fromEmail, to, subject, html }, portalLink);
 }
 
-module.exports = { sendPasswordResetEmail, sendExamEnabledEmail, enqueueEmail, enqueueEmailAndWait, getMailConfig };
+/**
+ * Sends a one-time summary email to a Reporting Manager when reportees complete 3 months
+ * and become eligible for Phase II or Phase III.
+ */
+function sendNextPhaseDueEmail({ to, managerName, employees = [] }) {
+  if (!to || !String(to).includes('@') || employees.length === 0) return;
+  const { fromEmail } = getMailConfig();
+  const appOrigin = (process.env.APP_URL || 'http://localhost:4200').replace(/\/$/, '');
+  const adminLink = `${appOrigin}/admin`;
+
+  const subject = `Next Phase Exam Eligibility (${employees.length} Team Member${employees.length > 1 ? 's' : ''}) - HBL Assessment Portal`;
+
+  const rowsHtml = employees
+    .map(
+      (e) => `
+        <tr>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600;">${e.employeeName} (${e.employeeId})</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0;">${e.department}</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; color: #1d4ed8; font-weight: 700;">${e.nextPhaseLabel}</td>
+        </tr>
+      `
+    )
+    .join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+    </head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;">
+      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+        <div style="background-color: #1e3a8a; padding: 24px; text-align: center;">
+          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">HBL ASSESSMENT PORTAL</h1>
+        </div>
+        <div style="padding: 28px 24px;">
+          <div style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #0f172a;">Hello ${managerName || 'Reporting Manager'},</div>
+          <p style="font-size: 14px; line-height: 1.5; color: #334155; margin-bottom: 18px;">
+            The following team member(s) have completed <strong>3 months</strong> since their previous assessment and are now eligible for their next phase exam:
+          </p>
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 22px;">
+            <thead>
+              <tr style="background-color: #f1f5f9; text-align: left;">
+                <th style="padding: 8px 10px; border-bottom: 2px solid #cbd5e1;">Employee</th>
+                <th style="padding: 8px 10px; border-bottom: 2px solid #cbd5e1;">Department</th>
+                <th style="padding: 8px 10px; border-bottom: 2px solid #cbd5e1;">Eligible For</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="text-align: center; margin: 24px 0;">
+            <a href="${adminLink}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; font-size: 14px;">Open Reporting Manager Portal</a>
+          </div>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  enqueueEmail({ from: fromEmail, to, subject, html }, adminLink);
+}
+
+module.exports = {
+  sendPasswordResetEmail,
+  sendExamEnabledEmail,
+  sendNextPhaseDueEmail,
+  enqueueEmail,
+  enqueueEmailAndWait,
+  getMailConfig,
+};
