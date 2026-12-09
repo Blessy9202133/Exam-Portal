@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -1019,14 +1019,14 @@ import { AuthService } from '../../services/auth.service';
 
     <!-- Upload Question File Modal -->
     <div class="modal fade show d-block bg-dark bg-opacity-50" tabIndex="-1" *ngIf="showUploadModal" style="z-index: 1055;">
-      <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content rounded-4 border-0 shadow-lg">
           <div class="modal-header bg-primary text-white py-3 px-4 rounded-top-4">
             <h5 class="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
               <i class="bi bi-cloud-arrow-up-fill fs-5"></i>
               Upload Questions for {{ selectedDepartment }}
             </h5>
-            <button type="button" class="btn-close btn-close-white" (click)="showUploadModal = false"></button>
+            <button type="button" class="btn-close btn-close-white" (click)="closeUploadModal()"></button>
           </div>
           <div class="modal-body p-4">
             <div *ngIf="uploadSuccessMsg" class="alert alert-success py-2 px-3 small alert-dismissible fade show">
@@ -1046,13 +1046,60 @@ import { AuthService } from '../../services/auth.service';
             </div>
 
             <div class="mb-3">
-              <label class="form-label fw-semibold small">Select Excel File (.xlsx or .xls)</label>
+              <label class="form-label fw-semibold small">1. Select Excel File (.xlsx or .xls)</label>
               <input type="file" class="form-control form-control-sm" (change)="onFileSelected($event)" accept=".xlsx, .xls" />
             </div>
 
-            <div class="p-3 border border-2 border-dashed rounded-3 bg-light text-center small mb-3">
-              <i class="bi bi-file-earmark-code fs-3 text-primary d-block mb-1"></i>
-              <strong>{{ selectedFile ? selectedFile.name : 'No file chosen yet' }}</strong>
+            <div class="p-2.5 border border-2 border-dashed rounded-3 bg-light text-center small mb-3">
+              <i class="bi bi-file-earmark-excel fs-4 text-primary d-block mb-1"></i>
+              <strong>{{ selectedFile ? selectedFile.name : 'No Excel file chosen yet' }}</strong>
+            </div>
+
+            <!-- Optional High-Resolution Question Images + Lossless Cropper -->
+            <div class="mb-3 p-3 border rounded-3 bg-light">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div>
+                  <label class="form-label fw-semibold small mb-0">
+                    2. Attach High-Res Question Images (Optional — Zero Quality Loss)
+                  </label>
+                  <div class="text-muted" style="font-size: 0.75rem;">
+                    Put the image filename (e.g. <code>q1.png</code>) in Excel&apos;s Picture column, or paste directly inside Excel. You can crop attached images below at 100% original resolution.
+                  </div>
+                </div>
+                <label class="btn btn-sm btn-outline-primary fw-semibold mb-0 cursor-pointer">
+                  <i class="bi bi-images me-1"></i> Add Images
+                  <input type="file" class="d-none" multiple accept="image/*" (change)="onQuestionImagesSelected($event)" />
+                </label>
+              </div>
+
+              <div *ngIf="attachedUploadImages.length > 0" class="d-flex flex-column gap-2 mt-2" style="max-height: 190px; overflow-y: auto;">
+                <div
+                  *ngFor="let imgItem of attachedUploadImages; let idx = index"
+                  class="d-flex align-items-center justify-content-between gap-2 p-2 bg-white border rounded-3"
+                >
+                  <div class="d-flex align-items-center gap-2 overflow-hidden">
+                    <img [src]="imgItem.previewUrl" alt="Preview" class="rounded border" style="width: 46px; height: 36px; object-fit: contain; background: #f8fafc;" />
+                    <div class="overflow-hidden">
+                      <div class="fw-semibold small text-truncate">{{ imgItem.file.name }}</div>
+                      <div class="text-muted" style="font-size: 0.72rem;">
+                        {{ imgItem.width }} &times; {{ imgItem.height }} px
+                        <span *ngIf="imgItem.isCropped" class="badge bg-success-subtle text-success border border-success-subtle ms-1">Cropped (Full Quality)</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-xs btn-outline-primary px-2 py-1" style="font-size: 0.75rem;" (click)="openCropModal(idx)">
+                      <i class="bi bi-crop me-1"></i>Crop
+                    </button>
+                    <button *ngIf="imgItem.isCropped" type="button" class="btn btn-xs btn-outline-secondary px-2 py-1" style="font-size: 0.75rem;" (click)="resetImageCrop(idx)" title="Restore original image">
+                      Reset
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-danger px-2 py-1" style="font-size: 0.75rem;" (click)="removeAttachedImage(idx)" title="Remove image">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <button
@@ -1064,6 +1111,71 @@ import { AuthService } from '../../services/auth.service';
               <i *ngIf="!isUploading" class="bi bi-check2-circle me-1"></i>
               <span>{{ isUploading ? 'Importing Questions...' : 'Import Question File' }}</span>
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lossless Full-Resolution Image Cropper Modal -->
+    <div class="modal fade show d-block bg-dark bg-opacity-75" tabIndex="-1" *ngIf="showCropModal && activeCropImage" style="z-index: 1070;">
+      <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+          <div class="modal-header bg-dark text-white py-3 px-4">
+            <h5 class="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
+              <i class="bi bi-crop text-info"></i>
+              Lossless Crop — {{ activeCropImage.file.name }}
+              <span class="badge bg-secondary fw-normal">Original: {{ activeCropImage.width }} &times; {{ activeCropImage.height }} px</span>
+            </h5>
+            <button type="button" class="btn-close btn-close-white" (click)="closeCropModal()"></button>
+          </div>
+          <div class="modal-body p-3 bg-secondary bg-opacity-10 text-center">
+            <div class="small text-muted mb-2">
+              Click and drag on the image below to select the area to keep. Cropping runs at <strong>100% native pixel resolution</strong> (lossless PNG).
+            </div>
+            <div
+              class="position-relative d-inline-block user-select-none border rounded bg-white shadow-sm"
+              style="touch-action: none; cursor: crosshair; max-width: 100%;"
+              (pointerdown)="onCropPointerDown($event)"
+              (pointermove)="onCropPointerMove($event)"
+              (pointerup)="onCropPointerUp()"
+              (pointercancel)="onCropPointerUp()"
+            >
+              <img
+                #cropPreviewImg
+                [src]="cropSourceUrl"
+                alt="Crop Target"
+                draggable="false"
+                style="max-width: 82vw; max-height: 60vh; display: block; object-fit: contain;"
+              />
+              <div
+                *ngIf="cropSelection"
+                class="position-absolute border border-2 border-info"
+                [style.left.px]="cropSelection.x"
+                [style.top.px]="cropSelection.y"
+                [style.width.px]="cropSelection.w"
+                [style.height.px]="cropSelection.h"
+                style="box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55); pointer-events: none;"
+              ></div>
+            </div>
+            <div class="mt-2 small fw-semibold text-primary" *ngIf="cropOutputSize">
+              Cropped output size: {{ cropOutputSize.width }} &times; {{ cropOutputSize.height }} px (Full Quality)
+            </div>
+          </div>
+          <div class="modal-footer bg-white justify-content-between">
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="clearCropSelection()">
+              Reset Selection (Full Image)
+            </button>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm px-3" (click)="closeCropModal()">Cancel</button>
+              <button
+                type="button"
+                class="btn btn-success btn-sm fw-bold px-4"
+                [disabled]="!cropSelection || cropSelection.w < 10 || cropSelection.h < 10"
+                (click)="applyFullResCrop()"
+              >
+                <i class="bi bi-check2-circle me-1"></i> Apply Crop (Full Quality)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1464,7 +1576,7 @@ import { AuthService } from '../../services/auth.service';
     </div>
   `
 })
-export class AdminDashboardComponent implements OnInit {
+export class AdminDashboardComponent implements OnInit, OnDestroy {
   isDataLoading = false;
   apiError = '';
   activeTab: 'template-upload' | 'user-management' | 'exam-access' | 'attempts' = 'template-upload';
@@ -1623,6 +1735,25 @@ export class AdminDashboardComponent implements OnInit {
   uploadMode: 'REPLACE' | 'APPEND' = 'REPLACE';
 
   selectedFile: File | null = null;
+  attachedUploadImages: {
+    file: File;
+    originalFile: File;
+    previewUrl: string;
+    originalPreviewUrl: string;
+    width: number;
+    height: number;
+    origWidth: number;
+    origHeight: number;
+    isCropped: boolean;
+  }[] = [];
+  showCropModal = false;
+  activeCropIndex = -1;
+  cropSourceUrl = '';
+  cropSelection: { x: number; y: number; w: number; h: number } | null = null;
+  private isDrawingCrop = false;
+  private cropStartX = 0;
+  private cropStartY = 0;
+  @ViewChild('cropPreviewImg') cropPreviewImgRef?: ElementRef<HTMLImageElement>;
   isUploading = false;
   uploadSuccessMsg = '';
   uploadErrMsg = '';
@@ -1777,6 +1908,7 @@ export class AdminDashboardComponent implements OnInit {
         if (action.type === 'UPLOAD') {
           this.selectedDepartment = action.dept;
           this.selectedFile = null;
+          this.clearAttachedUploadImages();
           this.uploadSuccessMsg = '';
           this.uploadErrMsg = '';
           this.showUploadModal = true;
@@ -2036,6 +2168,187 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
+  ngOnDestroy(): void {
+    this.clearAttachedUploadImages();
+  }
+
+  closeUploadModal(): void {
+    this.closeCropModal();
+    this.clearAttachedUploadImages();
+    this.showUploadModal = false;
+  }
+
+  onQuestionImagesSelected(event: any): void {
+    const files: FileList | null = event.target?.files;
+    if (!files || files.length === 0) return;
+
+    Array.from(files).forEach((file) => {
+      if (!file.type.startsWith('image/')) return;
+      const previewUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        this.attachedUploadImages.push({
+          file,
+          originalFile: file,
+          previewUrl,
+          originalPreviewUrl: previewUrl,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          origWidth: img.naturalWidth,
+          origHeight: img.naturalHeight,
+          isCropped: false,
+        });
+        this.cdr.detectChanges();
+      };
+      img.src = previewUrl;
+    });
+
+    if (event.target) {
+      event.target.value = '';
+    }
+  }
+
+  removeAttachedImage(idx: number): void {
+    const item = this.attachedUploadImages[idx];
+    if (!item) return;
+    if (item.previewUrl !== item.originalPreviewUrl) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+    URL.revokeObjectURL(item.originalPreviewUrl);
+    this.attachedUploadImages.splice(idx, 1);
+  }
+
+  private clearAttachedUploadImages(): void {
+    for (const item of this.attachedUploadImages) {
+      if (item.previewUrl !== item.originalPreviewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+      URL.revokeObjectURL(item.originalPreviewUrl);
+    }
+    this.attachedUploadImages = [];
+  }
+
+  get activeCropImage() {
+    return this.activeCropIndex >= 0 ? this.attachedUploadImages[this.activeCropIndex] : null;
+  }
+
+  get cropOutputSize(): { width: number; height: number } | null {
+    const imgEl = this.cropPreviewImgRef?.nativeElement;
+    const item = this.activeCropImage;
+    if (!imgEl || !item || !this.cropSelection || imgEl.clientWidth === 0 || imgEl.clientHeight === 0) return null;
+    const scaleX = item.origWidth / imgEl.clientWidth;
+    const scaleY = item.origHeight / imgEl.clientHeight;
+    return {
+      width: Math.max(1, Math.round(this.cropSelection.w * scaleX)),
+      height: Math.max(1, Math.round(this.cropSelection.h * scaleY)),
+    };
+  }
+
+  openCropModal(idx: number): void {
+    const item = this.attachedUploadImages[idx];
+    if (!item) return;
+    this.activeCropIndex = idx;
+    this.cropSourceUrl = item.originalPreviewUrl;
+    this.cropSelection = null;
+    this.isDrawingCrop = false;
+    this.showCropModal = true;
+  }
+
+  closeCropModal(): void {
+    this.showCropModal = false;
+    this.activeCropIndex = -1;
+    this.cropSelection = null;
+    this.isDrawingCrop = false;
+  }
+
+  clearCropSelection(): void {
+    this.cropSelection = null;
+  }
+
+  onCropPointerDown(event: PointerEvent): void {
+    const imgEl = this.cropPreviewImgRef?.nativeElement;
+    if (!imgEl) return;
+    const rect = imgEl.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    this.isDrawingCrop = true;
+    this.cropStartX = x;
+    this.cropStartY = y;
+    this.cropSelection = { x, y, w: 0, h: 0 };
+  }
+
+  onCropPointerMove(event: PointerEvent): void {
+    if (!this.isDrawingCrop) return;
+    const imgEl = this.cropPreviewImgRef?.nativeElement;
+    if (!imgEl) return;
+    const rect = imgEl.getBoundingClientRect();
+    const curX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const curY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    this.cropSelection = {
+      x: Math.min(this.cropStartX, curX),
+      y: Math.min(this.cropStartY, curY),
+      w: Math.abs(curX - this.cropStartX),
+      h: Math.abs(curY - this.cropStartY),
+    };
+  }
+
+  onCropPointerUp(): void {
+    this.isDrawingCrop = false;
+  }
+
+  applyFullResCrop(): void {
+    const imgEl = this.cropPreviewImgRef?.nativeElement;
+    const item = this.activeCropImage;
+    if (!imgEl || !item || !this.cropSelection || imgEl.clientWidth === 0 || imgEl.clientHeight === 0) return;
+
+    const scaleX = item.origWidth / imgEl.clientWidth;
+    const scaleY = item.origHeight / imgEl.clientHeight;
+    const sx = Math.max(0, Math.round(this.cropSelection.x * scaleX));
+    const sy = Math.max(0, Math.round(this.cropSelection.y * scaleY));
+    const sw = Math.max(1, Math.min(item.origWidth - sx, Math.round(this.cropSelection.w * scaleX)));
+    const sh = Math.max(1, Math.min(item.origHeight - sy, Math.round(this.cropSelection.h * scaleY)));
+
+    const sourceImg = new Image();
+    sourceImg.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sourceImg, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const croppedFile = new File([blob], item.originalFile.name, { type: 'image/png' });
+        if (item.previewUrl !== item.originalPreviewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+        item.file = croppedFile;
+        item.previewUrl = URL.createObjectURL(croppedFile);
+        item.width = sw;
+        item.height = sh;
+        item.isCropped = true;
+        this.closeCropModal();
+        this.cdr.detectChanges();
+      }, 'image/png');
+    };
+    sourceImg.src = item.originalPreviewUrl;
+  }
+
+  resetImageCrop(idx: number): void {
+    const item = this.attachedUploadImages[idx];
+    if (!item) return;
+    if (item.previewUrl !== item.originalPreviewUrl) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+    item.file = item.originalFile;
+    item.previewUrl = item.originalPreviewUrl;
+    item.width = item.origWidth;
+    item.height = item.origHeight;
+    item.isCropped = false;
+  }
+
   uploadTemplateFile(): void {
     if (!this.selectedFile) return;
 
@@ -2043,13 +2356,16 @@ export class AdminDashboardComponent implements OnInit {
     this.uploadSuccessMsg = '';
     this.uploadErrMsg = '';
 
+    const imageFiles = this.attachedUploadImages.map((item) => item.file);
+
     this.adminService
-      .uploadTemplateFile(this.selectedFile, this.selectedDepartment, this.uploadMode, this.verifiedQbPassword)
+      .uploadTemplateFile(this.selectedFile, this.selectedDepartment, this.uploadMode, this.verifiedQbPassword, imageFiles)
       .subscribe({
         next: (res) => {
           this.isUploading = false;
           this.uploadSuccessMsg = res.message;
           this.selectedFile = null;
+          this.clearAttachedUploadImages();
           this.refreshDashboardData();
           setTimeout(() => {
             this.showUploadModal = false;

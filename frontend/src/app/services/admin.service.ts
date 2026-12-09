@@ -67,12 +67,16 @@ export class AdminService {
     file: File,
     department: string,
     mode: 'REPLACE' | 'APPEND' = 'REPLACE',
-    questionBankPassword: string = ''
+    questionBankPassword: string = '',
+    images: File[] = []
   ): Observable<any> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('department', department);
     formData.append('mode', mode);
+    for (const img of images) {
+      formData.append('images', img, img.name);
+    }
 
     return this.http.post<any>(`${this.apiUrl}/upload-template`, formData, {
       headers: this.getAuthHeaders(questionBankPassword),

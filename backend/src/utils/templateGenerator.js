@@ -12,13 +12,13 @@ const generateExcelTemplate = async (department = 'I&C') => {
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet(`${department} Questions`);
 
-  // Define Headers (No URLs needed - users simply paste images in the Picture column)
+  // Define Headers (Supports pasted images OR filenames of attached high-res images)
   worksheet.columns = [
     { header: 'Department', key: 'department', width: 20 },
     { header: 'Difficulty', key: 'difficulty', width: 15 },
     { header: 'Question Type', key: 'questionType', width: 18 },
     { header: 'Question Text', key: 'questionText', width: 45 },
-    { header: 'Picture / Diagram (Paste Image Here)', key: 'imageUrl', width: 32 },
+    { header: 'Picture / Diagram (Paste Image or Filename)', key: 'imageUrl', width: 42 },
     { header: 'Option A', key: 'optA', width: 25 },
     { header: 'Option B', key: 'optB', width: 25 },
     { header: 'Option C', key: 'optC', width: 25 },
@@ -28,8 +28,12 @@ const generateExcelTemplate = async (department = 'I&C') => {
     { header: 'Explanation', key: 'explanation', width: 40 },
   ];
 
+  // Give data rows generous height so pasted diagrams do not need to be shrunk tiny
+  worksheet.properties.defaultRowHeight = 95;
+
   // Style Header Row
   const headerRow = worksheet.getRow(1);
+  headerRow.height = 30;
   headerRow.font = { bold: true, color: { argb: 'FFFFFF' }, size: 11 };
   headerRow.fill = {
     type: 'pattern',
@@ -37,6 +41,14 @@ const generateExcelTemplate = async (department = 'I&C') => {
     fgColor: { argb: '1F4E78' },
   };
   headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+  // Add second instruction sheet (parser reads worksheet[0] only)
+  const guideSheet = workbook.addWorksheet('Image Guide');
+  guideSheet.columns = [{ header: 'How to Attach Clear High-Quality Images', key: 'tip', width: 95 }];
+  guideSheet.getRow(1).font = { bold: true, size: 12 };
+  guideSheet.addRow({ tip: 'Method 1 (Recommended - Zero Quality Loss & Built-in Crop): Keep your full-resolution images on your PC, type the filename (e.g. q1.png) in Column E, and attach the image files in the Admin Upload modal (where you can also crop losslessly).' });
+  guideSheet.addRow({ tip: 'Method 2 (Paste in Excel): Paste as "Place over Cells" in Column E. Resize the Excel row height rather than shrinking the image tiny.' });
+  guideSheet.addRow({ tip: 'Important Excel Setting for Method 2: File -> Options -> Advanced -> Image Size and Quality -> Check "Do not compress images in file" and choose "High fidelity".' });
 
   return await workbook.xlsx.writeBuffer();
 };
@@ -177,10 +189,10 @@ const exportExistingQuestionsExcel = async (department = 'I&C') => {
           filename: localImgPath,
           extension: ext === 'jpg' ? 'jpeg' : ext,
         });
-        worksheet.getRow(rowNumber).height = 68;
+        worksheet.getRow(rowNumber).height = 90;
         worksheet.addImage(imgId, {
           tl: { col: 4, row: rowNumber - 1 },
-          ext: { width: 150, height: 75 },
+          ext: { width: 200, height: 95 },
         });
       } catch (e) {
         console.error('Warning embedding stored image in export:', e.message);

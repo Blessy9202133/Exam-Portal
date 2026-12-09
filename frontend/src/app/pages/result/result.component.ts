@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ExamService } from '../../services/exam.service';
@@ -235,7 +235,23 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
 
               <!-- Image Diagram (if present) -->
               <div class="mb-4 text-center p-3 bg-light rounded-3 border" *ngIf="q.imageUrl">
-                <img [src]="getImageUrl(q.imageUrl)" class="img-fluid rounded-3 shadow-xs" style="max-height: 320px; object-fit: contain;" alt="Question Diagram" />
+                <div class="d-flex justify-content-end mb-2">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1"
+                    (click)="openImageZoom(getImageUrl(q.imageUrl))"
+                  >
+                    <i class="bi bi-zoom-in"></i>
+                    <span>Zoom</span>
+                  </button>
+                </div>
+                <img
+                  [src]="getImageUrl(q.imageUrl)"
+                  class="img-fluid rounded-3 shadow-xs"
+                  style="max-height: 360px; object-fit: contain; cursor: zoom-in;"
+                  alt="Question Diagram"
+                  (click)="openImageZoom(getImageUrl(q.imageUrl))"
+                />
               </div>
 
               <!-- Options Grid (for MCQ and MULTIPLE) -->
@@ -328,6 +344,52 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
       <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;"></div>
       <h5 class="fw-bold">Loading Exam Results...</h5>
     </div>
+
+    <!-- Diagram Zoom Modal -->
+    <div
+      class="zoom-lightbox-overlay"
+      *ngIf="isImageZoomOpen"
+      (click)="onZoomBackdropClick($event)"
+    >
+      <div class="zoom-lightbox-toolbar" (click)="$event.stopPropagation()">
+        <div class="d-flex align-items-center gap-2 text-white fw-semibold small">
+          <i class="bi bi-image text-info"></i>
+          <span>Diagram Preview</span>
+          <span class="badge bg-secondary ms-1">{{ Math.round(zoomScale * 100) }}%</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-light" (click)="zoomOut()" [disabled]="zoomScale <= 0.5">
+            <i class="bi bi-zoom-out"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-light" (click)="zoomIn()" [disabled]="zoomScale >= 4">
+            <i class="bi bi-zoom-in"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-info" (click)="resetImageZoom()">Reset</button>
+          <button type="button" class="btn btn-sm btn-danger fw-bold px-3" (click)="closeImageZoom()">
+            <i class="bi bi-x-lg me-1"></i>Close
+          </button>
+        </div>
+      </div>
+      <div
+        class="zoom-lightbox-stage"
+        (click)="$event.stopPropagation()"
+        (wheel)="onImageZoomWheel($event)"
+        (pointerdown)="onZoomPointerDown($event)"
+        (pointermove)="onZoomPointerMove($event)"
+        (pointerup)="onZoomPointerUp()"
+        (pointercancel)="onZoomPointerUp()"
+        [style.cursor]="zoomScale > 1 ? (isZoomPanning ? 'grabbing' : 'grab') : 'zoom-in'"
+      >
+        <img
+          [src]="zoomImageUrl"
+          alt="Zoomed Question Diagram"
+          class="zoom-lightbox-img"
+          draggable="false"
+          (dblclick)="toggleDoubleClickZoom()"
+          [style.transform]="'translate(' + zoomPanX + 'px, ' + zoomPanY + 'px) scale(' + zoomScale + ')'"
+        />
+      </div>
+    </div>
   `,
   styles: [`
     .max-w-500 {
@@ -341,6 +403,41 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
     }
     .bg-gradient-danger {
       background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+    }
+    .zoom-lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1080;
+      background: rgba(15, 23, 42, 0.92);
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    .zoom-lightbox-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 1.25rem;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .zoom-lightbox-stage {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      padding: 1rem;
+    }
+    .zoom-lightbox-img {
+      max-width: 92vw;
+      max-height: 80vh;
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 0.5rem;
+      transition: transform 0.08s ease-out;
     }
   `]
 })
@@ -356,6 +453,98 @@ export class ResultComponent implements OnInit {
   ) {}
 
   isUploadingPhoto = false;
+  protected readonly Math = Math;
+  isImageZoomOpen = false;
+  zoomImageUrl = '';
+  zoomScale = 1;
+  zoomPanX = 0;
+  zoomPanY = 0;
+  isZoomPanning = false;
+  private zoomPanStartX = 0;
+  private zoomPanStartY = 0;
+
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (!this.isImageZoomOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeImageZoom();
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      this.zoomIn();
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      this.zoomOut();
+    } else if (event.key === '0') {
+      event.preventDefault();
+      this.resetImageZoom();
+    }
+  }
+
+  openImageZoom(url: string): void {
+    if (!url) return;
+    this.zoomImageUrl = url;
+    this.zoomScale = 1;
+    this.zoomPanX = 0;
+    this.zoomPanY = 0;
+    this.isZoomPanning = false;
+    this.isImageZoomOpen = true;
+  }
+
+  closeImageZoom(): void {
+    this.isImageZoomOpen = false;
+    this.isZoomPanning = false;
+  }
+
+  onZoomBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeImageZoom();
+  }
+
+  zoomIn(): void {
+    this.zoomScale = Math.min(4, Math.round((this.zoomScale + 0.25) * 100) / 100);
+  }
+
+  zoomOut(): void {
+    this.zoomScale = Math.max(0.5, Math.round((this.zoomScale - 0.25) * 100) / 100);
+    if (this.zoomScale <= 1) {
+      this.zoomPanX = 0;
+      this.zoomPanY = 0;
+    }
+  }
+
+  resetImageZoom(): void {
+    this.zoomScale = 1;
+    this.zoomPanX = 0;
+    this.zoomPanY = 0;
+  }
+
+  toggleDoubleClickZoom(): void {
+    if (this.zoomScale > 1.05) this.resetImageZoom();
+    else this.zoomScale = 2;
+  }
+
+  onImageZoomWheel(event: WheelEvent): void {
+    event.preventDefault();
+    if (event.deltaY < 0) this.zoomIn();
+    else this.zoomOut();
+  }
+
+  onZoomPointerDown(event: PointerEvent): void {
+    if (this.zoomScale <= 1) return;
+    this.isZoomPanning = true;
+    this.zoomPanStartX = event.clientX - this.zoomPanX;
+    this.zoomPanStartY = event.clientY - this.zoomPanY;
+  }
+
+  onZoomPointerMove(event: PointerEvent): void {
+    if (!this.isZoomPanning) return;
+    this.zoomPanX = event.clientX - this.zoomPanStartX;
+    this.zoomPanY = event.clientY - this.zoomPanStartY;
+  }
+
+  onZoomPointerUp(): void {
+    this.isZoomPanning = false;
+  }
 
   getImageUrl(url?: string): string {
     return resolveMediaUrl(url);

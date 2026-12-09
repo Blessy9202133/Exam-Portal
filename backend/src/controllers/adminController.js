@@ -1,8 +1,10 @@
+const path = require('path');
 const Employee = require('../models/Employee');
 const Question = require('../models/Question');
 const ExamAttempt = require('../models/ExamAttempt');
 const { parseWordDocument } = require('../utils/wordParser');
 const { parseExcelDocument, parseEmployeeExcelDocument } = require('../utils/excelParser');
+const { saveImageToServer } = require('../utils/imageStorage');
 const {
   generateExcelTemplate,
   generateWordTemplate,
@@ -204,8 +206,9 @@ const getWordTemplate = async (req, res) => {
 // Bulk Upload/Re-upload Questions for a Department
 const uploadQuestionsFile = async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ message: 'No template file (.docx or .xlsx) provided' });
+    const excelFile = req.file || (req.files && req.files.file && req.files.file[0]);
+    if (!excelFile) {
+      return res.status(400).json({ message: 'No template file (.xlsx or .xls) provided' });
     }
 
     const isHod = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
@@ -225,11 +228,28 @@ const uploadQuestionsFile = async (req, res) => {
       }
     }
     const mode = req.body.mode || 'REPLACE';
-    const fileName = req.file.originalname.toLowerCase();
+    const fileName = excelFile.originalname.toLowerCase();
+
+    // Save any separately attached high-resolution question images at full original quality
+    const uploadedImagesMap = {};
+    const imageFiles = (req.files && req.files.images) || [];
+    for (const imgFile of imageFiles) {
+      if (!imgFile || !imgFile.buffer) continue;
+      const savedUrl = saveImageToServer(imgFile.buffer, imgFile.mimetype || path.extname(imgFile.originalname));
+      if (savedUrl) {
+        const lowerName = path.basename(imgFile.originalname).trim().toLowerCase();
+        const baseName = path.parse(lowerName).name.trim().toLowerCase();
+        uploadedImagesMap[lowerName] = savedUrl;
+        if (baseName && !uploadedImagesMap[baseName]) {
+          uploadedImagesMap[baseName] = savedUrl;
+        }
+      }
+    }
+
     let parsedQuestions = [];
 
     if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
-      parsedQuestions = await parseExcelDocument(req.file.buffer, targetDepartment);
+      parsedQuestions = await parseExcelDocument(excelFile.buffer, targetDepartment, uploadedImagesMap);
     } else {
       return res.status(400).json({ message: 'Unsupported file type. Please upload an Excel (.xlsx or .xls) file.' });
     }

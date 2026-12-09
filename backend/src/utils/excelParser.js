@@ -5,9 +5,10 @@ const DEFAULT_EMAIL_DOMAIN = (process.env.EMAIL_DOMAIN || 'hbl.in').replace(/^@/
 
 /**
  * Parses an Excel (.xlsx) file buffer into an array of Question objects.
- * Automatically extracts any pasted pictures/diagrams in rows and saves them to the server.
+ * Automatically extracts any pasted pictures/diagrams in rows and saves them to the server,
+ * and also matches separately uploaded high-resolution images by filename.
  */
-const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
+const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C', uploadedImagesMap = {}) => {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(fileBuffer);
 
@@ -96,10 +97,16 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       questionType = 'MULTIPLE';
     }
 
-    let imageUrl = imageMapByRow[rowNumber] || '';
-    if (!imageUrl) {
-      const cellImg = getCellVal(colMap.imageUrl);
-      if (cellImg.startsWith('data:image/')) {
+    const cellImg = getCellVal(colMap.imageUrl);
+    let imageUrl = '';
+    if (cellImg) {
+      const normalizedName = cellImg.replace(/\\/g, '/').split('/').pop().trim().toLowerCase();
+      const baseName = normalizedName.replace(/\.[^.]+$/, '');
+      if (uploadedImagesMap[normalizedName]) {
+        imageUrl = uploadedImagesMap[normalizedName];
+      } else if (baseName && uploadedImagesMap[baseName]) {
+        imageUrl = uploadedImagesMap[baseName];
+      } else if (cellImg.startsWith('data:image/')) {
         const base64Match = cellImg.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
         if (base64Match) {
           imageUrl = saveImageToServer(Buffer.from(base64Match[2], 'base64'), base64Match[1]);
@@ -107,6 +114,9 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C') => {
       } else if (cellImg.startsWith('http://') || cellImg.startsWith('https://') || cellImg.startsWith('/uploads/')) {
         imageUrl = cellImg;
       }
+    }
+    if (!imageUrl) {
+      imageUrl = imageMapByRow[rowNumber] || '';
     }
 
     const optA = getCellVal(colMap.optA);

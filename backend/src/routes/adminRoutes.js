@@ -42,9 +42,13 @@ router.get('/template/excel', verifyQuestionBankPassword, getExcelTemplate);
 router.get('/template/word', verifyQuestionBankPassword, getWordTemplate);
 router.get('/export-questions', verifyQuestionBankPassword, exportQuestionsData);
 
-// Template Upload / Re-upload Route (.xlsx or .docx) (password-protected)
-router.post('/upload-template', verifyQuestionBankPassword, upload.single('file'), uploadQuestionsFile);
-router.post('/upload-word', verifyQuestionBankPassword, upload.single('file'), uploadQuestionsFile);
+// Template Upload / Re-upload Route (.xlsx or .xls with optional high-res image attachments) (password-protected)
+const uploadQuestionFiles = upload.fields([
+  { name: 'file', maxCount: 1 },
+  { name: 'images', maxCount: 200 },
+]);
+router.post('/upload-template', verifyQuestionBankPassword, uploadQuestionFiles, uploadQuestionsFile);
+router.post('/upload-word', verifyQuestionBankPassword, uploadQuestionFiles, uploadQuestionsFile);
 
 // Employee Profile & User Management Routes (Restricted strictly to Master ADMIN)
 router.get('/employees', requireRole('ADMIN'), getEmployees);
