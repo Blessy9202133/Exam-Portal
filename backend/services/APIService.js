@@ -2,6 +2,8 @@ const http = require('http');
 const https = require('https');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 const express = require('express');
 const Service = require('./Service');
 const { ensureDBConnected } = require('../src/config/db');
@@ -80,13 +82,16 @@ function initialise() {
   });
 
   const PORT = parseInt(process.env.PORT || '5050', 10);
-  const HTTPS_PORT = parseInt(process.env.API_PORT_HTTPS || process.env.PORT_HTTPS || '0', 10);
+  const HTTPS_PORT = parseInt(
+    process.env.API_PORT_HTTPS || process.env.PORT_HTTPS || process.env.HTTPS_PORT || '0',
+    10
+  );
   const sslConfig = HTTPS_PORT ? loadHttpsOptions() : null;
 
   if (!HTTPS_PORT || !sslConfig) {
     if (HTTPS_PORT && !sslConfig) {
       console.warn(
-        `HTTPS port ${HTTPS_PORT} is configured, but no SSL certificate was found in ${Constants.FOLDERS.FOLDER_DATA_CERTIFICATES} (expected *.pfx, or certificate.key + certificate.crt, or SSL_PFX_PATH). Falling back to HTTP on port ${PORT}.`
+        `HTTPS port ${HTTPS_PORT} is configured, but no SSL certificate was found in ${Constants.FOLDERS.FOLDER_DATA_CERTIFICATES}, backend/certificates, SSL_PFX_PATH, or Windows Certificate Store. Falling back to HTTP on port ${PORT}.`
       );
     }
     const server = http.createServer({ requestTimeout: 30 * 60 * 1000 }, app);
@@ -146,42 +151,197 @@ function findFirstPfxInCertDir(certDir) {
 }
 
 function loadHttpsOptions() {
-  const certDir = Constants.FOLDERS.FOLDER_DATA_CERTIFICATES;
+  const certDirs = [
+    Constants.FOLDERS.FOLDER_DATA_CERTIFICATES,
+    path.join(__dirname, '../certificates'),
+  ];
   const pfxEnvPath = process.env.SSL_PFX_PATH || process.env.PFX_PATH;
-  const defaultPfxPath = path.join(certDir, 'certificate.pfx');
-  const pfxPath = pfxEnvPath
-    ? resolveCertificatePath(pfxEnvPath, 'certificate.pfx')
-    : fs.existsSync(defaultPfxPath)
-      ? defaultPfxPath
-      : findFirstPfxInCertDir(certDir);
+  const passphrase = process.env.SSL_PFX_PASSPHRASE || process.env.PFX_PASSWORD || process.env.SSL_PASSPHRASE;
 
-  if (pfxPath && fs.existsSync(pfxPath)) {
-    const options = { pfx: fs.readFileSync(pfxPath) };
-    const passphrase = process.env.SSL_PFX_PASSPHRASE || process.env.PFX_PASSWORD || process.env.SSL_PASSPHRASE;
-    if (passphrase) {
-      options.passphrase = passphrase;
+  if (pfxEnvPath) {
+    const resolvedPfx = resolveCertificatePath(pfxEnvPath, 'certificate.pfx');
+    if (fs.existsSync(resolvedPfx)) {
+      const options = { pfx: fs.readFileSync(resolvedPfx) };
+      if (passphrase) options.passphrase = passphrase;
+      return { options, source: resolvedPfx };
     }
-    return { options, source: pfxPath };
   }
 
-  const keyPath = resolveCertificatePath(process.env.SSL_KEY_PATH, 'certificate.key');
-  const certPath = resolveCertificatePath(process.env.SSL_CERT_PATH, 'certificate.crt');
-  const caPath = process.env.SSL_CA_PATH
-    ? resolveCertificatePath(process.env.SSL_CA_PATH, 'ca_bundle.crt')
-    : path.join(certDir, 'ca_bundle.crt');
+  for (const certDir of certDirs) {
+    const defaultPfxPath = path.join(certDir, 'certificate.pfx');
+    const pfxPath = fs.existsSync(defaultPfxPath) ? defaultPfxPath : findFirstPfxInCertDir(certDir);
 
-  if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
-    const options = {
-      key: fs.readFileSync(keyPath),
-      cert: fs.readFileSync(certPath),
+    if (pfxPath && fs.existsSync(pfxPath)) {
+      const options = { pfx: fs.readFileSync(pfxPath) };
+      if (passphrase) options.passphrase = passphrase;
+      return { options, source: pfxPath };
+    }
+  }
+
+  for (const certDir of certDirs) {
+    const keyPath = process.env.SSL_KEY_PATH
+      ? resolveCertificatePath(process.env.SSL_KEY_PATH, 'certificate.key')
+      : path.join(certDir, 'certificate.key');
+    const certPath = process.env.SSL_CERT_PATH
+      ? resolveCertificatePath(process.env.SSL_CERT_PATH, 'certificate.crt')
+      : path.join(certDir, 'certificate.crt');
+    const caPath = process.env.SSL_CA_PATH
+      ? resolveCertificatePath(process.env.SSL_CA_PATH, 'ca_bundle.crt')
+      : path.join(certDir, 'ca_bundle.crt');
+
+    if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
+      const options = {
+        key: fs.readFileSync(keyPath),
+        cert: fs.readFileSync(certPath),
+      };
+      if (fs.existsSync(caPath)) {
+        options.ca = fs.readFileSync(caPath);
+      }
+      return { options, source: certPath };
+    }
+  }
+
+  return loadFromWindowsCertStore();
+}
+
+function getTargetSslHost() {
+  if (process.env.SSL_CERT_HOST && process.env.SSL_CERT_HOST.trim()) {
+    return process.env.SSL_CERT_HOST.trim();
+  }
+  if (process.env.APP_URL && process.env.APP_URL.trim()) {
+    try {
+      const parsed = new URL(process.env.APP_URL.trim());
+      if (parsed.hostname && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+        return parsed.hostname;
+      }
+    } catch (_) {
+      // Ignore malformed APP_URL
+    }
+  }
+  return '';
+}
+
+function loadFromWindowsCertStore() {
+  if (process.platform !== 'win32') return null;
+
+  const targetThumbprint = (process.env.SSL_CERT_THUMBPRINT || '').replace(/\s+/g, '').toUpperCase();
+  const targetHost = getTargetSslHost();
+  if (!targetThumbprint && !targetHost) return null;
+
+  const passphrase = crypto.randomBytes(24).toString('hex');
+  const psScript = `
+$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$thumb = $env:CERT_TARGET_THUMBPRINT
+$targetHost = ($env:CERT_TARGET_HOST + '').Trim().ToLowerInvariant()
+$now = Get-Date
+$stores = @('Cert:\\LocalMachine\\My', 'Cert:\\LocalMachine\\WebHosting', 'Cert:\\CurrentUser\\My')
+
+function Test-HostMatch([string]$name, [string]$target) {
+  if (-not $name -or -not $target) { return $false }
+  $n = $name.Trim().ToLowerInvariant()
+  if ($n -eq $target) { return $true }
+  if ($n.StartsWith('*.')) {
+    $suffix = $n.Substring(1)
+    return $target.EndsWith($suffix) -and ($target.Length -gt $suffix.Length)
+  }
+  return $false
+}
+
+$candidates = @()
+foreach ($storePath in $stores) {
+  if (-not (Test-Path $storePath)) { continue }
+  foreach ($c in (Get-ChildItem -Path $storePath)) {
+    if (-not $c.HasPrivateKey) { continue }
+    if ($c.NotAfter -le $now -or $c.NotBefore -gt $now) { continue }
+    if ($thumb) {
+      if ($c.Thumbprint.ToUpperInvariant() -eq $thumb) { $candidates += $c }
+      continue
+    }
+    $matched = $false
+    foreach ($d in $c.DnsNameList) {
+      if (Test-HostMatch $d.Unicode $targetHost) { $matched = $true; break }
+    }
+    if (-not $matched -and $c.Subject -match 'CN=([^,]+)') {
+      $matched = Test-HostMatch $Matches[1] $targetHost
+    }
+    if ($matched) { $candidates += $c }
+  }
+}
+
+$selected = $candidates | Sort-Object NotAfter -Descending | Select-Object -First 1
+if (-not $selected) {
+  @{ found = $false } | ConvertTo-Json -Compress
+  exit 0
+}
+
+try {
+  $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+  $null = $chain.Build($selected)
+  $coll = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
+  $null = $coll.Add($selected)
+  foreach ($el in $chain.ChainElements) {
+    if ($el.Certificate.Thumbprint -ne $selected.Thumbprint -and $el.Certificate.Subject -ne $el.Certificate.Issuer) {
+      $null = $coll.Add($el.Certificate)
+    }
+  }
+  $pfxBytes = $coll.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $env:CERT_EXPORT_PASS)
+  @{
+    found = $true
+    thumbprint = $selected.Thumbprint
+    subject = $selected.Subject
+    notAfter = $selected.NotAfter.ToString('o')
+    pfxBase64 = [Convert]::ToBase64String($pfxBytes)
+  } | ConvertTo-Json -Compress
+} catch {
+  @{ found = $true; error = $_.Exception.Message; thumbprint = $selected.Thumbprint } | ConvertTo-Json -Compress
+}
+`;
+
+  try {
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+    const output = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          CERT_TARGET_THUMBPRINT: targetThumbprint,
+          CERT_TARGET_HOST: targetHost,
+          CERT_EXPORT_PASS: passphrase,
+        },
+        timeout: 15000,
+      }
+    );
+
+    const jsonLine = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('{') && line.endsWith('}'))
+      .pop();
+
+    if (!jsonLine) return null;
+    const result = JSON.parse(jsonLine);
+    if (!result.found) return null;
+    if (result.error) {
+      console.warn(
+        `Found certificate (${result.thumbprint}) in Windows Certificate Store, but failed to export private key into memory: ${result.error}`
+      );
+      return null;
+    }
+
+    return {
+      options: {
+        pfx: Buffer.from(result.pfxBase64, 'base64'),
+        passphrase,
+      },
+      source: `Windows Certificate Store (${result.subject}, Thumbprint: ${result.thumbprint})`,
     };
-    if (fs.existsSync(caPath)) {
-      options.ca = fs.readFileSync(caPath);
-    }
-    return { options, source: certPath };
+  } catch (err) {
+    console.warn(`Could not read SSL certificate from Windows Certificate Store: ${err.message}`);
+    return null;
   }
-
-  return null;
 }
 
 initialise();

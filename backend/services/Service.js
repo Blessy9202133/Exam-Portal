@@ -13,6 +13,9 @@ Helper.createFolders();
 module.exports = {
   getApp: () => {
     const app = express();
+    if (process.env.TRUST_PROXY === 'true') {
+      app.set('trust proxy', 1);
+    }
 
     // Production CORS & header handling
     app.use(
