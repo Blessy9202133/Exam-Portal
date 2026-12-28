@@ -61,10 +61,7 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
                     <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">
                       Not Eligible
                     </span>
-                    <span *ngIf="attempt.status === 'PASSED' && !attempt.certificateApproved" class="badge bg-secondary-subtle text-secondary border">
-                      <i class="bi bi-hourglass-split me-1"></i>Pending Approval
-                    </span>
-                    <div *ngIf="attempt.status === 'PASSED' && attempt.certificateApproved" class="d-flex flex-wrap align-items-center gap-1">
+                    <div *ngIf="attempt.status === 'PASSED'" class="d-flex flex-wrap align-items-center gap-1">
                       <button
                         *ngIf="!attempt.certificatePhotoUrl"
                         class="btn btn-warning btn-sm text-dark fw-semibold"

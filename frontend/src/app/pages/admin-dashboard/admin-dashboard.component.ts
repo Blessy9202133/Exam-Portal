@@ -888,22 +888,6 @@ import {
                           >
                             <i class="bi bi-patch-check-fill me-1"></i>Certificate
                           </button>
-                          <button
-                            *ngIf="!group.latestAttempt.certificateApproved"
-                            class="btn btn-outline-success btn-sm px-2 py-1 fw-semibold"
-                            (click)="toggleCertificateApproval(group.latestAttempt, true)"
-                            title="Mark certificate as approved"
-                          >
-                            <i class="bi bi-award me-1"></i>Approve
-                          </button>
-                          <button
-                            *ngIf="group.latestAttempt.certificateApproved"
-                            class="btn btn-outline-danger btn-sm px-2 py-1"
-                            (click)="toggleCertificateApproval(group.latestAttempt, false)"
-                            title="Revoke certificate approval"
-                          >
-                            Revoke
-                          </button>
                         </div>
                       </div>
                     </td>
@@ -960,20 +944,6 @@ import {
                               title="Open & download certificate"
                             >
                               <i class="bi bi-patch-check-fill me-1"></i>Certificate
-                            </button>
-                            <button
-                              *ngIf="!attempt.certificateApproved"
-                              class="btn btn-outline-success btn-sm px-2 py-1 fw-semibold"
-                              (click)="toggleCertificateApproval(attempt, true)"
-                            >
-                              <i class="bi bi-award me-1"></i>Approve
-                            </button>
-                            <button
-                              *ngIf="attempt.certificateApproved"
-                              class="btn btn-outline-danger btn-sm px-2 py-1"
-                              (click)="toggleCertificateApproval(attempt, false)"
-                            >
-                              Revoke
                             </button>
                           </div>
                         </div>

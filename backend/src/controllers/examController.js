@@ -366,11 +366,6 @@ const uploadCertificatePhoto = async (req, res) => {
     if (attempt.status !== 'PASSED') {
       return res.status(403).json({ message: 'Certificates are only available for PASSED attempts.' });
     }
-    if (!attempt.certificateApproved) {
-      return res.status(403).json({
-        message: 'Certificate access has not been approved by your Reporting Manager / Admin yet.',
-      });
-    }
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ message: 'Please select an image file (.jpg, .png, .webp).' });
     }

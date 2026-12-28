@@ -59,19 +59,16 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
           </div>
           <div>
             <div class="fw-bold text-dark">Competency Certificate</div>
-            <small class="text-muted" *ngIf="!attempt.certificateApproved">
-              Pending approval from your Reporting Manager / Admin. Once approved, you can upload your photo and download your certificate.
+            <small class="text-muted" *ngIf="!attempt.certificatePhotoUrl">
+              Upload your photo so your HOD / Reporting Manager can issue your certificate.
             </small>
-            <small class="text-success fw-semibold" *ngIf="attempt.certificateApproved && !attempt.certificatePhotoUrl">
-              Approved by {{ attempt.certificateApprovedBy || 'Manager' }}! Upload your photo to download your certificate.
-            </small>
-            <small class="text-success fw-semibold" *ngIf="attempt.certificateApproved && attempt.certificatePhotoUrl">
-              Approved by {{ attempt.certificateApprovedBy || 'Manager' }} &bull; Photo ready for certificate download.
+            <small class="text-success fw-semibold" *ngIf="attempt.certificatePhotoUrl">
+              Photo saved &bull; Ready for HOD certificate download.
             </small>
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2 flex-wrap" *ngIf="attempt.certificateApproved">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
           <label class="btn btn-outline-primary btn-sm fw-semibold mb-0">
             <i class="bi bi-camera-fill me-1"></i>
             {{ isUploadingPhoto ? 'Uploading...' : (attempt.certificatePhotoUrl ? 'Change Photo' : 'Upload Photo') }}
