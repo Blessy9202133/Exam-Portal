@@ -296,11 +296,6 @@ const exportExamResultsExcel = async (attempts = [], sheetName = 'Exam Results')
     { header: 'Total Questions', key: 'totalQuestions', width: 16 },
     { header: 'Percentage (%)', key: 'percentage', width: 15 },
     { header: 'Status', key: 'status', width: 12 },
-    { header: 'Easy (Correct/Total)', key: 'easy', width: 20 },
-    { header: 'Moderate (Correct/Total)', key: 'moderate', width: 22 },
-    { header: 'Tough (Correct/Total)', key: 'tough', width: 20 },
-    { header: 'Camera Status', key: 'cameraStatus', width: 16 },
-    { header: 'Proctoring Photos', key: 'snapshots', width: 18 },
     { header: 'Profile Photo', key: 'hasPhoto', width: 14 },
     { header: 'Attempt Date & Time', key: 'completedAt', width: 22 },
   ];
@@ -314,12 +309,11 @@ const exportExamResultsExcel = async (attempts = [], sheetName = 'Exam Results')
     fgColor: { argb: '1F4E78' },
   };
   headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-  worksheet.autoFilter = 'A1:P1';
+  worksheet.autoFilter = 'A1:K1';
 
   const phaseLabelMap = { L1: 'Phase I (L1)', L2: 'Phase II (L2)', L3: 'Phase III (L3)' };
 
   for (const a of attempts) {
-    const b = a.breakdown || {};
     const dt = a.completedAt || a.createdAt;
     const empObj = a.employee && typeof a.employee === 'object' ? a.employee : null;
     const hasPhoto = Boolean(a.certificatePhotoUrl || empObj?.profilePhotoUrl);
@@ -334,11 +328,6 @@ const exportExamResultsExcel = async (attempts = [], sheetName = 'Exam Results')
       totalQuestions: a.totalQuestions ?? 25,
       percentage: a.percentage ?? 0,
       status: a.status || '',
-      easy: `${b.easyCorrect ?? 0} / ${b.easyTotal ?? 0}`,
-      moderate: `${b.moderateCorrect ?? 0} / ${b.moderateTotal ?? 0}`,
-      tough: `${b.toughCorrect ?? 0} / ${b.toughTotal ?? 0}`,
-      cameraStatus: a.cameraStatus || 'NOT_CHECKED',
-      snapshots: Array.isArray(a.proctoringSnapshots) ? a.proctoringSnapshots.length : 0,
       hasPhoto: hasPhoto ? 'Uploaded' : 'Missing',
       completedAt: dt ? new Date(dt).toLocaleString('en-IN') : '',
     });
