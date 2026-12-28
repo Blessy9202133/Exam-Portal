@@ -244,7 +244,7 @@ const submitExam = async (req, res) => {
       }
 
       if (isCorrect) {
-        totalScore += (dbQ.marks || 1);
+        totalScore += 1;
         if (dbQ.difficulty === 'EASY') easyCorrect++;
         else if (dbQ.difficulty === 'MODERATE') moderateCorrect++;
         else if (dbQ.difficulty === 'TOUGH') toughCorrect++;

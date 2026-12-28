@@ -156,8 +156,8 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C', uploade
       correctOptions = [correctOptionIndex];
     }
 
-    const rawMarks = parseInt(getCellVal(colMap.marks), 10);
-    const marks = isNaN(rawMarks) || rawMarks < 1 ? 1 : rawMarks;
+    // Always enforce 1 mark per question so exam totals always match question count
+    const marks = 1;
 
     const explanation = getCellVal(colMap.explanation);
 

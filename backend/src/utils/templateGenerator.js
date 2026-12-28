@@ -5,6 +5,33 @@ const { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel } = require
 const { getSampleDiagramBuffer, getLocalImagePathFromUrl } = require('./imageStorage');
 
 /**
+ * Applies header auto-filter and Excel dropdown validations for Difficulty (col B)
+ * and Question Type (col C) so creators can select values without typing.
+ */
+const applyQuestionSheetValidations = (worksheet, maxRow = 500) => {
+  worksheet.autoFilter = 'A1:K1';
+
+  for (let row = 2; row <= maxRow; row++) {
+    worksheet.getCell(`B${row}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      showErrorMessage: true,
+      errorTitle: 'Invalid Difficulty',
+      error: 'Please select EASY, MODERATE, or TOUGH from the dropdown.',
+      formulae: ['"EASY,MODERATE,TOUGH"'],
+    };
+    worksheet.getCell(`C${row}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      showErrorMessage: true,
+      errorTitle: 'Invalid Question Type',
+      error: 'Please select MCQ, MULTIPLE, or FILL_BLANK from the dropdown.',
+      formulae: ['"MCQ,MULTIPLE,FILL_BLANK"'],
+    };
+  }
+};
+
+/**
  * Generates a department-specific Excel (.xlsx) template buffer.
  * Embeds a real sample diagram image directly into the worksheet so managers can simply paste images in cells.
  */
@@ -24,7 +51,6 @@ const generateExcelTemplate = async (department = 'I&C') => {
     { header: 'Option C', key: 'optC', width: 25 },
     { header: 'Option D', key: 'optD', width: 25 },
     { header: 'Correct Answer', key: 'correctAnswer', width: 25 },
-    { header: 'Marks', key: 'marks', width: 10 },
     { header: 'Explanation', key: 'explanation', width: 40 },
   ];
 
@@ -41,6 +67,8 @@ const generateExcelTemplate = async (department = 'I&C') => {
     fgColor: { argb: '1F4E78' },
   };
   headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+  applyQuestionSheetValidations(worksheet, 500);
 
   // Add second instruction sheet (parser reads worksheet[0] only)
   const guideSheet = workbook.addWorksheet('Image Guide');
@@ -139,7 +167,6 @@ const exportExistingQuestionsExcel = async (department = 'I&C') => {
     { header: 'Option C', key: 'optC', width: 25 },
     { header: 'Option D', key: 'optD', width: 25 },
     { header: 'Correct Answer', key: 'correctAnswer', width: 25 },
-    { header: 'Marks', key: 'marks', width: 10 },
     { header: 'Explanation', key: 'explanation', width: 40 },
   ];
 
@@ -178,7 +205,6 @@ const exportExistingQuestionsExcel = async (department = 'I&C') => {
       optC: q.options ? q.options[2] || '' : '',
       optD: q.options ? q.options[3] || '' : '',
       correctAnswer: corrAns,
-      marks: q.marks || 1,
       explanation: q.explanation || '',
     });
 
@@ -205,6 +231,8 @@ const exportExistingQuestionsExcel = async (department = 'I&C') => {
       row.alignment = { vertical: 'middle', wrapText: true };
     }
   });
+
+  applyQuestionSheetValidations(worksheet, Math.max(questions.length + 100, 500));
 
   return await workbook.xlsx.writeBuffer();
 };
