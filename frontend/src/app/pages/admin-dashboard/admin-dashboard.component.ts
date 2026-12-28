@@ -778,23 +778,23 @@ import {
         </div>
       </div>
 
-      <!-- TAB 4: Exam Results -->
+      <!-- TAB 4: Exam Results (Month-wise Collapsible Folders) -->
       <div *ngIf="activeTab === 'attempts'" class="card border-0 shadow-xs rounded-4">
         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
           <h6 class="fw-bold mb-0 text-dark">
             <i class="bi bi-journal-check me-2 text-primary"></i>
-            {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ filteredAttemptsByMonth.length }})
+            {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ allAttempts.length }})
           </h6>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <button
               type="button"
               class="btn btn-outline-primary btn-sm fw-bold shadow-xs"
-              [disabled]="filteredAttemptsByMonth.length === 0 || isExportingResults"
-              (click)="exportResultsExcel()"
-              title="Export exam results to Excel (.xlsx)"
+              [disabled]="allAttempts.length === 0 || isExportingResults"
+              (click)="exportResultsExcel('all')"
+              title="Export all exam results to Excel (.xlsx)"
             >
               <i class="bi me-1" [ngClass]="isExportingResults ? 'bi-hourglass-split' : 'bi-file-earmark-excel-fill'"></i>
-              {{ isExportingResults ? 'Exporting...' : 'Export Excel (.xlsx)' }}
+              {{ isExportingResults ? 'Exporting...' : 'Export All Excel (.xlsx)' }}
             </button>
             <button
               type="button"
@@ -809,173 +809,139 @@ import {
           </div>
         </div>
 
-        <!-- Month-wise Exam Results Folders -->
-        <div class="px-3 py-2.5 bg-light border-bottom d-flex flex-wrap align-items-center gap-2" *ngIf="resultMonthFolders.length > 0">
-          <span class="small fw-semibold text-muted me-1">
-            <i class="bi bi-folder2-open me-1"></i>Month Folders:
-          </span>
-          <button
-            type="button"
-            class="btn btn-sm rounded-pill fw-semibold px-3 py-1"
-            [ngClass]="selectedResultsMonth === 'all' ? 'btn-primary' : 'btn-outline-secondary bg-white'"
-            (click)="selectResultsMonth('all')"
-          >
-            <i class="bi bi-folder-fill me-1"></i> All Months ({{ allAttempts.length }})
-          </button>
-          <button
-            *ngFor="let mf of resultMonthFolders"
-            type="button"
-            class="btn btn-sm rounded-pill fw-semibold px-3 py-1"
-            [ngClass]="selectedResultsMonth === mf.key ? 'btn-primary' : 'btn-outline-secondary bg-white'"
-            (click)="selectResultsMonth(mf.key)"
-          >
-            <i class="bi me-1" [ngClass]="selectedResultsMonth === mf.key ? 'bi-folder2-open' : 'bi-folder-fill text-warning'"></i>
-            {{ mf.label }} ({{ mf.count }})
-          </button>
-        </div>
-        <div class="card-body p-0">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small">
-              <thead class="bg-light">
-                <tr>
-                  <th class="ps-3" style="width: 36px;">
-                    <input
-                      type="checkbox"
-                      class="form-check-input"
-                      [checked]="isAllPassedAttemptsSelected()"
-                      (change)="toggleSelectAllPassedAttempts($event)"
-                      title="Select all PASSED certificates"
-                    />
-                  </th>
-                  <th>Employee</th>
-                  <th>ID</th>
-                  <th>Department</th>
-                  <th>Level</th>
-                  <th>Score</th>
-                  <th>Percentage</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                  <th class="pe-3 text-end">Report & Certificate</th>
-                </tr>
-              </thead>
-              <tbody>
-                <ng-container *ngFor="let group of groupedAttempts">
-                  <!-- Main Employee Row (Latest Attempt + Attempt Count) -->
-                  <tr [class.table-active]="group.expanded">
-                    <td class="ps-3">
+        <div class="card-body p-3">
+          <div *ngIf="resultMonthFolders.length === 0 && !isDataLoading" class="text-center py-4 text-muted">
+            No exam submissions recorded yet.
+          </div>
+
+          <div *ngFor="let mf of resultMonthFolders" class="border rounded-3 mb-3 overflow-hidden shadow-xs">
+            <!-- Collapsible Month Folder Header -->
+            <div
+              class="px-3 py-2.5 bg-light d-flex flex-wrap align-items-center justify-content-between gap-2"
+              style="cursor: pointer;"
+              (click)="toggleMonthFolder(mf.key)"
+            >
+              <div class="d-flex align-items-center gap-2">
+                <i
+                  class="bi fs-5"
+                  [ngClass]="isMonthExpanded(mf.key) ? 'bi-folder2-open text-primary' : 'bi-folder-fill text-warning'"
+                ></i>
+                <span class="fw-bold text-dark">{{ mf.label }}</span>
+                <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">
+                  {{ mf.count }} {{ mf.count === 1 ? 'Result' : 'Results' }}
+                </span>
+                <span *ngIf="mf.passedCount > 0" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                  {{ mf.passedCount }} Passed
+                </span>
+              </div>
+
+              <div class="d-flex align-items-center gap-2" (click)="$event.stopPropagation()">
+                <button
+                  type="button"
+                  class="btn btn-outline-primary btn-sm px-2.5 py-1 fw-semibold bg-white"
+                  [disabled]="isExportingResults"
+                  (click)="exportResultsExcel(mf.key)"
+                  title="Export {{ mf.label }} results to Excel (.xlsx)"
+                >
+                  <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm px-3 py-1 fw-bold"
+                  [ngClass]="isMonthExpanded(mf.key) ? 'btn-secondary' : 'btn-primary'"
+                  (click)="toggleMonthFolder(mf.key)"
+                >
+                  <i class="bi me-1" [ngClass]="isMonthExpanded(mf.key) ? 'bi-eye-slash' : 'bi-eye'"></i>
+                  {{ isMonthExpanded(mf.key) ? 'Hide' : 'View' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Month Folder Body (Shown only when View is clicked) -->
+            <div *ngIf="isMonthExpanded(mf.key)" class="table-responsive border-top bg-white">
+              <table class="table table-hover align-middle mb-0 small">
+                <thead class="bg-light">
+                  <tr>
+                    <th class="ps-3" style="width: 36px;">
                       <input
-                        *ngIf="group.latestAttempt.status === 'PASSED'"
                         type="checkbox"
                         class="form-check-input"
-                        [checked]="selectedPassedAttemptIds.has(group.latestAttempt._id)"
-                        (change)="toggleAttemptSelection(group.latestAttempt._id)"
+                        [checked]="isMonthAllPassedSelected(mf)"
+                        (change)="toggleSelectMonthPassed(mf, $event)"
+                        title="Select all PASSED certificates in {{ mf.label }}"
                       />
-                    </td>
-                    <td class="fw-bold">
-                      <div class="d-flex align-items-center gap-2">
-                        <span>{{ group.employeeName }}</span>
-                        <button
-                          *ngIf="group.attempts.length > 1"
-                          type="button"
-                          class="btn btn-outline-primary btn-sm py-0 px-2 rounded-pill fw-semibold"
-                          style="font-size: 0.72rem;"
-                          (click)="group.expanded = !group.expanded"
-                          title="Click to expand all attempts by this employee"
-                        >
-                          <i class="bi me-1" [ngClass]="group.expanded ? 'bi-chevron-up' : 'bi-folder2-open'"></i>
-                          {{ group.attempts.length }} Attempts
-                        </button>
-                      </div>
-                    </td>
-                    <td><code>{{ group.employeeId }}</code></td>
-                    <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ group.latestAttempt.department }}</span></td>
-                    <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ group.latestAttempt.level }}</span></td>
-                    <td class="fw-bold">{{ group.latestAttempt.score }} / {{ group.latestAttempt.totalQuestions }}</td>
-                    <td>{{ group.latestAttempt.percentage }}%</td>
-                    <td>
-                      <span class="badge px-2.5 py-1" [ngClass]="group.latestAttempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
-                        {{ group.latestAttempt.status }}
-                      </span>
-                    </td>
-                    <td class="text-muted small">{{ group.latestAttempt.completedAt | date: 'short' }}</td>
-                    <td class="pe-3 text-end">
-                      <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
-                        <a
-                          [routerLink]="['/result', group.latestAttempt._id]"
-                          class="btn btn-outline-primary btn-sm px-2 py-1 fw-semibold"
-                          title="View full question-by-question exam report"
-                        >
-                          <i class="bi bi-file-earmark-bar-graph me-1"></i>Report
-                        </a>
-                        <button
-                          *ngIf="group.latestAttempt.proctoringSnapshots?.length > 0"
-                          class="btn btn-outline-info btn-sm px-2 py-1"
-                          (click)="openSnapshotsModal(group.latestAttempt)"
-                          title="View captured proctoring snapshots"
-                        >
-                          <i class="bi bi-camera-video me-1"></i>{{ group.latestAttempt.proctoringSnapshots.length }} Photos
-                        </button>
-                        <div *ngIf="group.latestAttempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
-                          <button
-                            class="btn btn-primary btn-sm px-2 py-1 fw-semibold"
-                            (click)="openCertificateModal(group.latestAttempt)"
-                            title="Open & download certificate"
-                          >
-                            <i class="bi bi-patch-check-fill me-1"></i>Certificate
-                          </button>
-                        </div>
-                      </div>
-                    </td>
+                    </th>
+                    <th>Employee</th>
+                    <th>ID</th>
+                    <th>Department</th>
+                    <th>Level</th>
+                    <th>Score</th>
+                    <th>Percentage</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th class="pe-3 text-end">Report & Certificate</th>
                   </tr>
-
-                  <!-- Expanded Previous Attempts Sub-Rows (when employee wrote > 1 time) -->
-                  <ng-container *ngIf="group.expanded">
-                    <tr *ngFor="let attempt of group.attempts; let idx = index" class="bg-light">
+                </thead>
+                <tbody>
+                  <ng-container *ngFor="let group of mf.groups">
+                    <tr [class.table-active]="group.expanded">
                       <td class="ps-3">
                         <input
-                          *ngIf="attempt.status === 'PASSED'"
+                          *ngIf="group.latestAttempt.status === 'PASSED'"
                           type="checkbox"
                           class="form-check-input"
-                          [checked]="selectedPassedAttemptIds.has(attempt._id)"
-                          (change)="toggleAttemptSelection(attempt._id)"
+                          [checked]="selectedPassedAttemptIds.has(group.latestAttempt._id)"
+                          (change)="toggleAttemptSelection(group.latestAttempt._id)"
                         />
                       </td>
-                      <td class="ps-4 text-muted">
-                        <i class="bi bi-arrow-return-right me-1"></i>
-                        Attempt #{{ group.attempts.length - idx }}
-                        <span *ngIf="idx === 0" class="badge bg-primary-subtle text-primary ms-1">Latest</span>
+                      <td class="fw-bold">
+                        <div class="d-flex align-items-center gap-2">
+                          <span>{{ group.employeeName }}</span>
+                          <button
+                            *ngIf="group.attempts.length > 1"
+                            type="button"
+                            class="btn btn-outline-primary btn-sm py-0 px-2 rounded-pill fw-semibold"
+                            style="font-size: 0.72rem;"
+                            (click)="group.expanded = !group.expanded"
+                            title="Click to expand all attempts by this employee"
+                          >
+                            <i class="bi me-1" [ngClass]="group.expanded ? 'bi-chevron-up' : 'bi-folder2-open'"></i>
+                            {{ group.attempts.length }} Attempts
+                          </button>
+                        </div>
                       </td>
-                      <td><code>{{ attempt.employeeId }}</code></td>
-                      <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ attempt.department }}</span></td>
-                      <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ attempt.level }}</span></td>
-                      <td class="fw-bold">{{ attempt.score }} / {{ attempt.totalQuestions }}</td>
-                      <td>{{ attempt.percentage }}%</td>
+                      <td><code>{{ group.employeeId }}</code></td>
+                      <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ group.latestAttempt.department }}</span></td>
+                      <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ group.latestAttempt.level }}</span></td>
+                      <td class="fw-bold">{{ group.latestAttempt.score }} / {{ group.latestAttempt.totalQuestions }}</td>
+                      <td>{{ group.latestAttempt.percentage }}%</td>
                       <td>
-                        <span class="badge px-2.5 py-1" [ngClass]="attempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
-                          {{ attempt.status }}
+                        <span class="badge px-2.5 py-1" [ngClass]="group.latestAttempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
+                          {{ group.latestAttempt.status }}
                         </span>
                       </td>
-                      <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
+                      <td class="text-muted small">{{ group.latestAttempt.completedAt | date: 'short' }}</td>
                       <td class="pe-3 text-end">
                         <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
                           <a
-                            [routerLink]="['/result', attempt._id]"
+                            [routerLink]="['/result', group.latestAttempt._id]"
                             class="btn btn-outline-primary btn-sm px-2 py-1 fw-semibold"
-                            title="View full exam report"
+                            title="View full question-by-question exam report"
                           >
                             <i class="bi bi-file-earmark-bar-graph me-1"></i>Report
                           </a>
                           <button
-                            *ngIf="attempt.proctoringSnapshots?.length > 0"
+                            *ngIf="group.latestAttempt.proctoringSnapshots?.length > 0"
                             class="btn btn-outline-info btn-sm px-2 py-1"
-                            (click)="openSnapshotsModal(attempt)"
+                            (click)="openSnapshotsModal(group.latestAttempt)"
+                            title="View captured proctoring snapshots"
                           >
-                            <i class="bi bi-camera-video me-1"></i>{{ attempt.proctoringSnapshots.length }} Photos
+                            <i class="bi bi-camera-video me-1"></i>{{ group.latestAttempt.proctoringSnapshots.length }} Photos
                           </button>
-                          <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
+                          <div *ngIf="group.latestAttempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
                             <button
                               class="btn btn-primary btn-sm px-2 py-1 fw-semibold"
-                              (click)="openCertificateModal(attempt)"
+                              (click)="openCertificateModal(group.latestAttempt)"
                               title="Open & download certificate"
                             >
                               <i class="bi bi-patch-check-fill me-1"></i>Certificate
@@ -984,13 +950,68 @@ import {
                         </div>
                       </td>
                     </tr>
+
+                    <!-- Expanded Previous Attempts Sub-Rows (when employee wrote > 1 time) -->
+                    <ng-container *ngIf="group.expanded">
+                      <tr *ngFor="let attempt of group.attempts; let idx = index" class="bg-light">
+                        <td class="ps-3">
+                          <input
+                            *ngIf="attempt.status === 'PASSED'"
+                            type="checkbox"
+                            class="form-check-input"
+                            [checked]="selectedPassedAttemptIds.has(attempt._id)"
+                            (change)="toggleAttemptSelection(attempt._id)"
+                          />
+                        </td>
+                        <td class="ps-4 text-muted">
+                          <i class="bi bi-arrow-return-right me-1"></i>
+                          Attempt #{{ group.attempts.length - idx }}
+                          <span *ngIf="idx === 0" class="badge bg-primary-subtle text-primary ms-1">Latest</span>
+                        </td>
+                        <td><code>{{ attempt.employeeId }}</code></td>
+                        <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ attempt.department }}</span></td>
+                        <td><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ attempt.level }}</span></td>
+                        <td class="fw-bold">{{ attempt.score }} / {{ attempt.totalQuestions }}</td>
+                        <td>{{ attempt.percentage }}%</td>
+                        <td>
+                          <span class="badge px-2.5 py-1" [ngClass]="attempt.status === 'PASSED' ? 'bg-success' : 'bg-danger'">
+                            {{ attempt.status }}
+                          </span>
+                        </td>
+                        <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
+                        <td class="pe-3 text-end">
+                          <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                            <a
+                              [routerLink]="['/result', attempt._id]"
+                              class="btn btn-outline-primary btn-sm px-2 py-1 fw-semibold"
+                              title="View full exam report"
+                            >
+                              <i class="bi bi-file-earmark-bar-graph me-1"></i>Report
+                            </a>
+                            <button
+                              *ngIf="attempt.proctoringSnapshots?.length > 0"
+                              class="btn btn-outline-info btn-sm px-2 py-1"
+                              (click)="openSnapshotsModal(attempt)"
+                            >
+                              <i class="bi bi-camera-video me-1"></i>{{ attempt.proctoringSnapshots.length }} Photos
+                            </button>
+                            <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
+                              <button
+                                class="btn btn-primary btn-sm px-2 py-1 fw-semibold"
+                                (click)="openCertificateModal(attempt)"
+                                title="Open & download certificate"
+                              >
+                                <i class="bi bi-patch-check-fill me-1"></i>Certificate
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    </ng-container>
                   </ng-container>
-                </ng-container>
-                <tr *ngIf="groupedAttempts.length === 0 && !isDataLoading">
-                  <td colspan="10" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
-                </tr>
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -2730,8 +2751,8 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   groupedAttempts: any[] = [];
-  selectedResultsMonth = 'all';
-  resultMonthFolders: { key: string; label: string; count: number }[] = [];
+  expandedMonthKeys = new Set<string>();
+  resultMonthFolders: { key: string; label: string; count: number; passedCount: number; groups: any[] }[] = [];
   isExportingResults = false;
 
   private getAttemptMonthKey(attempt: any): string {
@@ -2742,42 +2763,21 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
 
-  get filteredAttemptsByMonth(): any[] {
-    if (this.selectedResultsMonth === 'all') return this.allAttempts || [];
-    return (this.allAttempts || []).filter(
-      (a: any) => this.getAttemptMonthKey(a) === this.selectedResultsMonth
-    );
+  isMonthExpanded(monthKey: string): boolean {
+    return this.expandedMonthKeys.has(monthKey);
   }
 
-  selectResultsMonth(monthKey: string): void {
-    this.selectedResultsMonth = monthKey;
-    this.selectedPassedAttemptIds.clear();
-    this.buildGroupedAttempts(false);
-  }
-
-  buildMonthFolders(): void {
-    const counts = new Map<string, number>();
-    for (const attempt of this.allAttempts || []) {
-      const k = this.getAttemptMonthKey(attempt);
-      counts.set(k, (counts.get(k) || 0) + 1);
+  toggleMonthFolder(monthKey: string): void {
+    if (this.expandedMonthKeys.has(monthKey)) {
+      this.expandedMonthKeys.delete(monthKey);
+    } else {
+      this.expandedMonthKeys.add(monthKey);
     }
-    const keys = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
-    this.resultMonthFolders = keys.map((k) => {
-      let label = k;
-      if (/^\d{4}-\d{2}$/.test(k)) {
-        const [y, m] = k.split('-').map(Number);
-        label = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-      }
-      return { key: k, label, count: counts.get(k) || 0 };
-    });
   }
 
-  buildGroupedAttempts(rebuildFolders = true): void {
-    if (rebuildFolders) {
-      this.buildMonthFolders();
-    }
+  private groupAttemptsByEmployee(attempts: any[]): any[] {
     const map = new Map<string, any>();
-    for (const attempt of this.filteredAttemptsByMonth) {
+    for (const attempt of attempts) {
       const key = attempt.employeeId || attempt.employeeName || attempt._id;
       if (!map.has(key)) {
         map.set(key, {
@@ -2791,18 +2791,64 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
         map.get(key).attempts.push(attempt);
       }
     }
-    this.groupedAttempts = Array.from(map.values());
+    return Array.from(map.values());
   }
 
-  exportResultsExcel(): void {
+  buildGroupedAttempts(): void {
+    const byMonth = new Map<string, any[]>();
+    for (const attempt of this.allAttempts || []) {
+      const k = this.getAttemptMonthKey(attempt);
+      if (!byMonth.has(k)) byMonth.set(k, []);
+      byMonth.get(k)!.push(attempt);
+    }
+    const keys = Array.from(byMonth.keys()).sort((a, b) => b.localeCompare(a));
+    this.resultMonthFolders = keys.map((k) => {
+      const list = byMonth.get(k) || [];
+      let label = k;
+      if (/^\d{4}-\d{2}$/.test(k)) {
+        const [y, m] = k.split('-').map(Number);
+        label = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+      return {
+        key: k,
+        label,
+        count: list.length,
+        passedCount: list.filter((a: any) => a?.status === 'PASSED').length,
+        groups: this.groupAttemptsByEmployee(list),
+      };
+    });
+    this.groupedAttempts = this.groupAttemptsByEmployee(this.allAttempts || []);
+  }
+
+  isMonthAllPassedSelected(mf: { groups: any[] }): boolean {
+    const passed = (mf.groups || [])
+      .map((g: any) => g.latestAttempt)
+      .filter((a: any) => a?.status === 'PASSED');
+    if (passed.length === 0) return false;
+    return passed.every((a: any) => this.selectedPassedAttemptIds.has(a._id));
+  }
+
+  toggleSelectMonthPassed(mf: { groups: any[] }, event: any): void {
+    const checked = !!event?.target?.checked;
+    for (const g of mf.groups || []) {
+      for (const a of g.attempts || []) {
+        if (a?.status === 'PASSED') {
+          if (checked) this.selectedPassedAttemptIds.add(a._id);
+          else this.selectedPassedAttemptIds.delete(a._id);
+        }
+      }
+    }
+  }
+
+  exportResultsExcel(monthKey = 'all'): void {
     this.isExportingResults = true;
-    this.adminService.exportExamResultsExcel(this.selectedResultsMonth).subscribe({
+    this.adminService.exportExamResultsExcel(monthKey).subscribe({
       next: (blob) => {
         this.isExportingResults = false;
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        const tag = this.selectedResultsMonth !== 'all' ? this.selectedResultsMonth : 'All';
+        const tag = monthKey && monthKey !== 'all' ? monthKey : 'All';
         link.download = `Exam_Results_${tag}.xlsx`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -2870,7 +2916,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   toggleSelectAllPassedAttempts(event: any): void {
     const checked = !!event?.target?.checked;
     if (checked) {
-      for (const a of this.filteredAttemptsByMonth) {
+      for (const a of this.allAttempts || []) {
         if (a?.status === 'PASSED') {
           this.selectedPassedAttemptIds.add(a._id);
         }
@@ -2901,14 +2947,14 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   async downloadSelectedCertificatesZip(): Promise<void> {
-    const selected = this.filteredAttemptsByMonth.filter(
+    const selected = (this.allAttempts || []).filter(
       (a: any) => a?.status === 'PASSED' && this.selectedPassedAttemptIds.has(a._id)
     );
     if (selected.length === 0) return;
     this.isDownloadingZip = true;
     this.cdr.detectChanges();
     try {
-      await downloadCertificatesZip(selected, this.selectedResultsMonth);
+      await downloadCertificatesZip(selected);
     } finally {
       this.isDownloadingZip = false;
       this.cdr.detectChanges();
