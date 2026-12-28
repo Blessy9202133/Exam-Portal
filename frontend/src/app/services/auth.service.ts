@@ -27,6 +27,7 @@ export interface Employee {
   rawLevel?: string;
   designation?: string;
   mobilePhone?: string;
+  profilePhotoUrl?: string;
   reportingManager?: string;
   reportingManagerId?: string;
   role: 'EMPLOYEE' | 'ADMIN' | 'SUPER_ADMIN' | 'HOD';
@@ -79,6 +80,24 @@ export class AuthService {
           const updated = { ...current, ...emp };
           localStorage.setItem('employee', JSON.stringify(updated));
           this.currentEmployeeSubject.next(updated as Employee);
+        }
+      })
+    );
+  }
+
+  uploadProfilePhoto(file: File): Observable<any> {
+    const token = this.getToken();
+    const formData = new FormData();
+    formData.append('photo', file);
+    return this.http.post<any>(`${this.apiUrl}/profile-photo`, formData, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).pipe(
+      tap((res) => {
+        const current = this.getStoredEmployee();
+        if (current && res?.profilePhotoUrl) {
+          const updated = { ...current, profilePhotoUrl: res.profilePhotoUrl };
+          localStorage.setItem('employee', JSON.stringify(updated));
+          this.currentEmployeeSubject.next(updated);
         }
       })
     );

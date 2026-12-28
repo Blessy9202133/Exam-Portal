@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+
 export function resolveMediaUrl(url?: string): string {
   if (!url) return '';
   const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
@@ -22,14 +24,14 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function downloadCertificatePng(attempt: any): Promise<void> {
+async function renderCertificateCanvas(attempt: any): Promise<HTMLCanvasElement | null> {
   const width = 1400;
   const height = 990;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
 
   // Clean off-white certificate background
   ctx.fillStyle = '#fcfcf8';
@@ -210,12 +212,58 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   ctx.font = '16px Inter, Arial, sans-serif';
   ctx.fillText('Authorized By', 1130, 868);
 
-  // Trigger Download
-  const dataUrl = canvas.toDataURL('image/png');
-  const link = document.createElement('a');
+  return canvas;
+}
+
+function buildCertificateFilename(attempt: any): string {
   const safeEmp = String(attempt?.employeeId || 'Employee').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const safeDept = String(attempt?.department || 'Assessment').replace(/[^a-zA-Z0-9_-]/g, '_');
-  link.download = `HBL_Certificate_${safeEmp}_${safeDept}.png`;
-  link.href = dataUrl;
+  const safeName = String(attempt?.employeeName || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const safeLevel = String(attempt?.level || 'L1').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return safeName
+    ? `HBL_Certificate_${safeEmp}_${safeName}_${safeLevel}.png`
+    : `HBL_Certificate_${safeEmp}_${safeLevel}.png`;
+}
+
+export async function createCertificateDataUrl(attempt: any): Promise<string> {
+  const canvas = await renderCertificateCanvas(attempt);
+  return canvas ? canvas.toDataURL('image/png') : '';
+}
+
+export async function downloadCertificatePng(attempt: any): Promise<void> {
+  const canvas = await renderCertificateCanvas(attempt);
+  if (!canvas) return;
+  const link = document.createElement('a');
+  link.download = buildCertificateFilename(attempt);
+  link.href = canvas.toDataURL('image/png');
   link.click();
+}
+
+export async function downloadCertificatesZip(attempts: any[]): Promise<number> {
+  if (!attempts || attempts.length === 0) return 0;
+  const zip = new JSZip();
+  const folder = zip.folder('HBL_Certificates');
+  if (!folder) return 0;
+
+  let count = 0;
+  for (const attempt of attempts) {
+    const canvas = await renderCertificateCanvas(attempt);
+    if (!canvas) continue;
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
+    );
+    if (blob) {
+      folder.file(buildCertificateFilename(attempt), blob);
+      count++;
+    }
+  }
+
+  if (count === 0) return 0;
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(zipBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `HBL_Certificates_${new Date().toISOString().slice(0, 10)}.zip`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return count;
 }

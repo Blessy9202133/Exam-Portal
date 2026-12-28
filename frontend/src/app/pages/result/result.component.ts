@@ -2,6 +2,7 @@ import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ExamService } from '../../services/exam.service';
+import { AuthService } from '../../services/auth.service';
 import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificateGenerator';
 
 @Component({
@@ -76,8 +77,14 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
             {{ isUploadingPhoto ? 'Uploading...' : (attempt.certificatePhotoUrl ? 'Change Photo' : 'Upload Photo') }}
             <input type="file" accept="image/*" hidden (change)="onCertificatePhotoSelected($event)" [disabled]="isUploadingPhoto" />
           </label>
+          <span
+            *ngIf="attempt.certificatePhotoUrl && !isHodOrAdmin"
+            class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5"
+          >
+            <i class="bi bi-check-circle-fill me-1"></i>Photo Saved (HOD can open certificate)
+          </span>
           <button
-            *ngIf="attempt.certificatePhotoUrl"
+            *ngIf="attempt.certificatePhotoUrl && isHodOrAdmin"
             class="btn btn-success btn-sm fw-bold px-3"
             (click)="downloadCertificate()"
           >
@@ -449,8 +456,14 @@ export class ResultComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private examService: ExamService,
+    private authService: AuthService,
     private cdr: ChangeDetectorRef
   ) {}
+
+  get isHodOrAdmin(): boolean {
+    const role = this.authService.getStoredEmployee()?.role;
+    return role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'HOD';
+  }
 
   isUploadingPhoto = false;
   protected readonly Math = Math;

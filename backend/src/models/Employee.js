@@ -71,6 +71,10 @@ const employeeSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    profilePhotoUrl: {
+      type: String,
+      default: '',
+    },
     resetPasswordToken: {
       type: String,
       default: null,

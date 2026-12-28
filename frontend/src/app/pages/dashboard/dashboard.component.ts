@@ -1,7 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService, Employee } from '../../services/auth.service';
+import { resolveMediaUrl } from '../../utils/certificateGenerator';
 
 @Component({
   selector: 'app-dashboard',
@@ -154,6 +155,41 @@ import { AuthService, Employee } from '../../services/auth.service';
           <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-body">
               <h5 class="fw-bold text-dark mb-3">Employee Details</h5>
+
+              <!-- Stored Profile / Certificate Photo -->
+              <div class="d-flex align-items-center gap-3 p-2.5 mb-3 rounded-3 bg-light border">
+                <img
+                  *ngIf="employee.profilePhotoUrl"
+                  [src]="getPhotoUrl(employee.profilePhotoUrl)"
+                  alt="Candidate Photo"
+                  class="rounded-3 border shadow-xs flex-shrink-0"
+                  style="width: 64px; height: 76px; object-fit: cover;"
+                />
+                <div
+                  *ngIf="!employee.profilePhotoUrl"
+                  class="rounded-3 border bg-white text-muted d-flex align-items-center justify-content-center flex-shrink-0"
+                  style="width: 64px; height: 76px;"
+                >
+                  <i class="bi bi-person-bounding-box fs-3"></i>
+                </div>
+                <div class="flex-grow-1 min-w-0">
+                  <div class="fw-semibold small text-dark mb-1">
+                    {{ employee.profilePhotoUrl ? 'Photo Saved' : 'Upload Your Photo' }}
+                  </div>
+                  <div class="text-muted" style="font-size: 0.72rem; line-height: 1.3;">
+                    {{ employee.profilePhotoUrl ? 'Stored on your profile for HOD certificates.' : 'Upload once to store on your dashboard.' }}
+                  </div>
+                  <label class="btn btn-sm mt-2 fw-semibold py-0.5 px-2.5" [ngClass]="employee.profilePhotoUrl ? 'btn-outline-secondary' : 'btn-primary'">
+                    <i class="bi bi-camera-fill me-1"></i>
+                    {{ isUploadingPhoto ? 'Uploading...' : (employee.profilePhotoUrl ? 'Change Photo' : 'Upload Photo') }}
+                    <input type="file" accept="image/*" hidden (change)="onPhotoSelected($event)" [disabled]="isUploadingPhoto" />
+                  </label>
+                  <div *ngIf="photoStatusMsg" class="small mt-1" [ngClass]="photoError ? 'text-danger' : 'text-success'" style="font-size: 0.72rem;">
+                    {{ photoStatusMsg }}
+                  </div>
+                </div>
+              </div>
+
               <table class="table table-sm table-borderless small mb-0">
                 <tbody>
                   <tr>
@@ -206,8 +242,43 @@ import { AuthService, Employee } from '../../services/auth.service';
 })
 export class DashboardComponent implements OnInit {
   employee: Employee | null = null;
+  isUploadingPhoto = false;
+  photoStatusMsg = '';
+  photoError = false;
 
-  constructor(private authService: AuthService) {}
+  constructor(private authService: AuthService, private cdr: ChangeDetectorRef) {}
+
+  getPhotoUrl(url?: string): string {
+    return resolveMediaUrl(url);
+  }
+
+  onPhotoSelected(event: any): void {
+    const file = event.target?.files?.[0];
+    if (!file || !file.type.startsWith('image/')) {
+      this.photoError = true;
+      this.photoStatusMsg = 'Please select a valid image file.';
+      return;
+    }
+    this.isUploadingPhoto = true;
+    this.photoError = false;
+    this.photoStatusMsg = '';
+    this.authService.uploadProfilePhoto(file).subscribe({
+      next: (res) => {
+        this.isUploadingPhoto = false;
+        if (this.employee && res?.profilePhotoUrl) {
+          this.employee.profilePhotoUrl = res.profilePhotoUrl;
+        }
+        this.photoStatusMsg = 'Photo saved!';
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.isUploadingPhoto = false;
+        this.photoError = true;
+        this.photoStatusMsg = err.error?.message || 'Upload failed.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.employee = this.authService.getStoredEmployee();

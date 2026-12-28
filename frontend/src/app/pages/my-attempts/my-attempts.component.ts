@@ -2,6 +2,7 @@ import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ExamService } from '../../services/exam.service';
+import { AuthService } from '../../services/auth.service';
 import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificateGenerator';
 
 @Component({
@@ -71,8 +72,14 @@ import { downloadCertificatePng, resolveMediaUrl } from '../../utils/certificate
                       >
                         <i class="bi bi-camera-fill me-1"></i> Upload Photo
                       </button>
+                      <span
+                        *ngIf="attempt.certificatePhotoUrl && !isHodOrAdmin"
+                        class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"
+                      >
+                        <i class="bi bi-check-circle-fill me-1"></i>Photo Saved
+                      </span>
                       <button
-                        *ngIf="attempt.certificatePhotoUrl"
+                        *ngIf="attempt.certificatePhotoUrl && isHodOrAdmin"
                         class="btn btn-success btn-sm fw-semibold"
                         (click)="downloadCertificate(attempt)"
                       >
@@ -184,8 +191,14 @@ export class MyAttemptsComponent implements OnInit {
 
   constructor(
     private examService: ExamService,
+    private authService: AuthService,
     private cdr: ChangeDetectorRef
   ) {}
+
+  get isHodOrAdmin(): boolean {
+    const role = this.authService.getStoredEmployee()?.role;
+    return role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'HOD';
+  }
 
   ngOnInit(): void {
     this.loadAttempts();

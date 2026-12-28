@@ -62,9 +62,20 @@ const getAllAttempts = async (req, res) => {
     }
 
     const attempts = await ExamAttempt.find(filter)
+      .populate('employee', 'profilePhotoUrl')
       .select('-answers')
       .sort({ completedAt: -1 });
-    res.json(attempts);
+    const formattedAttempts = attempts.map((a) => {
+      const obj = a.toObject();
+      if (!obj.certificatePhotoUrl && obj.employee && obj.employee.profilePhotoUrl) {
+        obj.certificatePhotoUrl = obj.employee.profilePhotoUrl;
+      }
+      if (obj.employee && typeof obj.employee === 'object') {
+        obj.employee = obj.employee._id;
+      }
+      return obj;
+    });
+    res.json(formattedAttempts);
   } catch (error) {
     console.error('Error fetching attempts:', error);
     res.status(500).json({ message: 'Error fetching attempts' });

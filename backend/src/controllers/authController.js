@@ -1,7 +1,9 @@
 const Employee = require('../models/Employee');
+const ExamAttempt = require('../models/ExamAttempt');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middleware/auth');
+const { saveImageToServer } = require('../utils/imageStorage');
 
 const login = async (req, res) => {
   try {
@@ -44,6 +46,7 @@ const login = async (req, res) => {
         department: employee.department,
         level: employee.level,
         role: employee.role,
+        profilePhotoUrl: employee.profilePhotoUrl || '',
         examAccess: employee.examAccess || {
           isLinkActive: false,
           attemptsAllowed: 0,
@@ -181,4 +184,38 @@ const resetPassword = async (req, res) => {
   }
 };
 
-module.exports = { login, getProfile, forgotPassword, resetPassword };
+// Upload & Persist Employee Profile/Certificate Photo (one-time upload stored on Employee + synced to attempts)
+const uploadProfilePhoto = async (req, res) => {
+  try {
+    const employee = await Employee.findById(req.user.id);
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found.' });
+    }
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ message: 'Please select an image file (.jpg, .png, .webp).' });
+    }
+    const mime = (req.file.mimetype || '').toLowerCase();
+    if (!mime.startsWith('image/')) {
+      return res.status(400).json({ message: 'Only image files (JPG, PNG, WEBP) are allowed.' });
+    }
+
+    const photoUrl = saveImageToServer(req.file.buffer, mime);
+    employee.profilePhotoUrl = photoUrl;
+    await employee.save();
+
+    await ExamAttempt.updateMany(
+      { employee: employee._id },
+      { $set: { certificatePhotoUrl: photoUrl } }
+    );
+
+    res.json({
+      message: 'Photo uploaded and saved to your profile.',
+      profilePhotoUrl: photoUrl,
+    });
+  } catch (error) {
+    console.error('Error uploading profile photo:', error);
+    res.status(500).json({ message: 'Failed to upload photo', error: error.message });
+  }
+};
+
+module.exports = { login, getProfile, forgotPassword, resetPassword, uploadProfilePhoto };

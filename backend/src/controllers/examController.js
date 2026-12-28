@@ -293,6 +293,7 @@ const submitExam = async (req, res) => {
         toughCorrect,
       },
       answers: detailedAnswers,
+      certificatePhotoUrl: employee.profilePhotoUrl || '',
       cameraStatus: typeof cameraStatus === 'string' ? cameraStatus : 'NOT_CHECKED',
       proctoringSnapshots: Array.isArray(proctoringSnapshots)
         ? proctoringSnapshots.filter((u) => typeof u === 'string' && u.trim()).slice(0, 12)
@@ -383,8 +384,11 @@ const uploadCertificatePhoto = async (req, res) => {
     attempt.certificatePhotoUrl = photoUrl;
     await attempt.save();
 
+    await Employee.findByIdAndUpdate(req.user.id, { profilePhotoUrl: photoUrl });
+    await ExamAttempt.updateMany({ employee: req.user.id }, { $set: { certificatePhotoUrl: photoUrl } });
+
     res.json({
-      message: 'Photo uploaded successfully! You can now download your certificate.',
+      message: 'Photo uploaded and saved to your profile!',
       certificatePhotoUrl: photoUrl,
       attempt,
     });

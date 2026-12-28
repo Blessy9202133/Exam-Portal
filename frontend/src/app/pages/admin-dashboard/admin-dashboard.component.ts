@@ -4,6 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AdminService } from '../../services/admin.service';
 import { AuthService } from '../../services/auth.service';
+import {
+  downloadCertificatePng,
+  createCertificateDataUrl,
+  downloadCertificatesZip,
+} from '../../utils/certificateGenerator';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -775,18 +780,39 @@ import { AuthService } from '../../services/auth.service';
 
       <!-- TAB 4: Exam Results -->
       <div *ngIf="activeTab === 'attempts'" class="card border-0 shadow-xs rounded-4">
-        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
           <h6 class="fw-bold mb-0 text-dark">
             <i class="bi bi-journal-check me-2 text-primary"></i>
             {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ allAttempts.length }})
           </h6>
+          <div class="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-success btn-sm fw-bold shadow-xs"
+              [disabled]="selectedPassedAttemptIds.size === 0 || isDownloadingZip"
+              (click)="downloadSelectedCertificatesZip()"
+              title="Download all selected PASSED certificates in a single ZIP folder"
+            >
+              <i class="bi me-1" [ngClass]="isDownloadingZip ? 'bi-hourglass-split' : 'bi-file-earmark-zip-fill'"></i>
+              {{ isDownloadingZip ? 'Preparing ZIP...' : 'Download Selected Certificates (' + selectedPassedAttemptIds.size + ')' }}
+            </button>
+          </div>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 small">
               <thead class="bg-light">
                 <tr>
-                  <th class="ps-3">Employee</th>
+                  <th class="ps-3" style="width: 36px;">
+                    <input
+                      type="checkbox"
+                      class="form-check-input"
+                      [checked]="isAllPassedAttemptsSelected()"
+                      (change)="toggleSelectAllPassedAttempts($event)"
+                      title="Select all PASSED certificates"
+                    />
+                  </th>
+                  <th>Employee</th>
                   <th>ID</th>
                   <th>Department</th>
                   <th>Level</th>
@@ -794,14 +820,23 @@ import { AuthService } from '../../services/auth.service';
                   <th>Percentage</th>
                   <th>Status</th>
                   <th>Date</th>
-                  <th class="pe-3 text-end">Certificate</th>
+                  <th class="pe-3 text-end">Report & Certificate</th>
                 </tr>
               </thead>
               <tbody>
                 <ng-container *ngFor="let group of groupedAttempts">
                   <!-- Main Employee Row (Latest Attempt + Attempt Count) -->
                   <tr [class.table-active]="group.expanded">
-                    <td class="ps-3 fw-bold">
+                    <td class="ps-3">
+                      <input
+                        *ngIf="group.latestAttempt.status === 'PASSED'"
+                        type="checkbox"
+                        class="form-check-input"
+                        [checked]="selectedPassedAttemptIds.has(group.latestAttempt._id)"
+                        (change)="toggleAttemptSelection(group.latestAttempt._id)"
+                      />
+                    </td>
+                    <td class="fw-bold">
                       <div class="d-flex align-items-center gap-2">
                         <span>{{ group.employeeName }}</span>
                         <button
@@ -830,6 +865,13 @@ import { AuthService } from '../../services/auth.service';
                     <td class="text-muted small">{{ group.latestAttempt.completedAt | date: 'short' }}</td>
                     <td class="pe-3 text-end">
                       <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                        <a
+                          [routerLink]="['/result', group.latestAttempt._id]"
+                          class="btn btn-outline-primary btn-sm px-2 py-1 fw-semibold"
+                          title="View full question-by-question exam report"
+                        >
+                          <i class="bi bi-file-earmark-bar-graph me-1"></i>Report
+                        </a>
                         <button
                           *ngIf="group.latestAttempt.proctoringSnapshots?.length > 0"
                           class="btn btn-outline-info btn-sm px-2 py-1"
@@ -838,18 +880,19 @@ import { AuthService } from '../../services/auth.service';
                         >
                           <i class="bi bi-camera-video me-1"></i>{{ group.latestAttempt.proctoringSnapshots.length }} Photos
                         </button>
-                        <span *ngIf="group.latestAttempt.status !== 'PASSED'" class="text-muted small">
-                          Not Eligible
-                        </span>
                         <div *ngIf="group.latestAttempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
-                          <span *ngIf="group.latestAttempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                            <i class="bi bi-patch-check-fill me-1"></i>Approved
-                          </span>
+                          <button
+                            class="btn btn-primary btn-sm px-2 py-1 fw-semibold"
+                            (click)="openCertificateModal(group.latestAttempt)"
+                            title="Open & download certificate"
+                          >
+                            <i class="bi bi-patch-check-fill me-1"></i>Certificate
+                          </button>
                           <button
                             *ngIf="!group.latestAttempt.certificateApproved"
-                            class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
+                            class="btn btn-outline-success btn-sm px-2 py-1 fw-semibold"
                             (click)="toggleCertificateApproval(group.latestAttempt, true)"
-                            title="Allow candidate to upload photo and download certificate"
+                            title="Mark certificate as approved"
                           >
                             <i class="bi bi-award me-1"></i>Approve
                           </button>
@@ -857,7 +900,7 @@ import { AuthService } from '../../services/auth.service';
                             *ngIf="group.latestAttempt.certificateApproved"
                             class="btn btn-outline-danger btn-sm px-2 py-1"
                             (click)="toggleCertificateApproval(group.latestAttempt, false)"
-                            title="Revoke certificate download access"
+                            title="Revoke certificate approval"
                           >
                             Revoke
                           </button>
@@ -869,6 +912,15 @@ import { AuthService } from '../../services/auth.service';
                   <!-- Expanded Previous Attempts Sub-Rows (when employee wrote > 1 time) -->
                   <ng-container *ngIf="group.expanded">
                     <tr *ngFor="let attempt of group.attempts; let idx = index" class="bg-light">
+                      <td class="ps-3">
+                        <input
+                          *ngIf="attempt.status === 'PASSED'"
+                          type="checkbox"
+                          class="form-check-input"
+                          [checked]="selectedPassedAttemptIds.has(attempt._id)"
+                          (change)="toggleAttemptSelection(attempt._id)"
+                        />
+                      </td>
                       <td class="ps-4 text-muted">
                         <i class="bi bi-arrow-return-right me-1"></i>
                         Attempt #{{ group.attempts.length - idx }}
@@ -887,6 +939,13 @@ import { AuthService } from '../../services/auth.service';
                       <td class="text-muted small">{{ attempt.completedAt | date: 'short' }}</td>
                       <td class="pe-3 text-end">
                         <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                          <a
+                            [routerLink]="['/result', attempt._id]"
+                            class="btn btn-outline-primary btn-sm px-2 py-1 fw-semibold"
+                            title="View full exam report"
+                          >
+                            <i class="bi bi-file-earmark-bar-graph me-1"></i>Report
+                          </a>
                           <button
                             *ngIf="attempt.proctoringSnapshots?.length > 0"
                             class="btn btn-outline-info btn-sm px-2 py-1"
@@ -894,14 +953,17 @@ import { AuthService } from '../../services/auth.service';
                           >
                             <i class="bi bi-camera-video me-1"></i>{{ attempt.proctoringSnapshots.length }} Photos
                           </button>
-                          <span *ngIf="attempt.status !== 'PASSED'" class="text-muted small">Not Eligible</span>
                           <div *ngIf="attempt.status === 'PASSED'" class="d-inline-flex align-items-center gap-1 flex-wrap">
-                            <span *ngIf="attempt.certificateApproved" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                              <i class="bi bi-patch-check-fill me-1"></i>Approved
-                            </span>
+                            <button
+                              class="btn btn-primary btn-sm px-2 py-1 fw-semibold"
+                              (click)="openCertificateModal(attempt)"
+                              title="Open & download certificate"
+                            >
+                              <i class="bi bi-patch-check-fill me-1"></i>Certificate
+                            </button>
                             <button
                               *ngIf="!attempt.certificateApproved"
-                              class="btn btn-outline-success btn-sm px-2.5 py-1 fw-semibold"
+                              class="btn btn-outline-success btn-sm px-2 py-1 fw-semibold"
                               (click)="toggleCertificateApproval(attempt, true)"
                             >
                               <i class="bi bi-award me-1"></i>Approve
@@ -920,10 +982,56 @@ import { AuthService } from '../../services/auth.service';
                   </ng-container>
                 </ng-container>
                 <tr *ngIf="groupedAttempts.length === 0 && !isDataLoading">
-                  <td colspan="9" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
+                  <td colspan="10" class="text-center py-4 text-muted">No exam submissions recorded yet.</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Certificate Preview Modal (HOD Only) -->
+    <div class="modal fade show d-block bg-dark bg-opacity-50" tabIndex="-1" *ngIf="showCertificateModal" style="z-index: 1065;">
+      <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+          <div class="modal-header bg-dark text-white py-3 px-4 rounded-top-4">
+            <h5 class="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
+              <i class="bi bi-award-fill text-warning fs-5"></i>
+              Certificate: {{ certificateModalAttempt?.employeeName }} ({{ certificateModalAttempt?.employeeId }})
+            </h5>
+            <button type="button" class="btn-close btn-close-white" (click)="showCertificateModal = false"></button>
+          </div>
+          <div class="modal-body p-4 text-center bg-light">
+            <div *ngIf="isGeneratingCertPreview" class="py-5">
+              <div class="spinner-border text-primary"></div>
+              <p class="small text-muted mt-2 mb-0">Generating certificate preview...</p>
+            </div>
+            <img
+              *ngIf="!isGeneratingCertPreview && certificatePreviewUrl"
+              [src]="certificatePreviewUrl"
+              class="img-fluid rounded-3 shadow border"
+              style="max-height: 70vh;"
+              alt="Certificate Preview"
+            />
+          </div>
+          <div class="modal-footer bg-white rounded-bottom-4 d-flex justify-content-between">
+            <span class="small text-muted">
+              <i class="bi bi-person-badge me-1"></i>
+              {{ certificateModalAttempt?.certificatePhotoUrl ? 'Candidate photo included' : 'No candidate photo uploaded yet' }}
+            </span>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm px-3" (click)="showCertificateModal = false">
+                Close
+              </button>
+              <button
+                type="button"
+                class="btn btn-success btn-sm px-4 fw-bold"
+                (click)="downloadSingleCertificate(certificateModalAttempt)"
+              >
+                <i class="bi bi-download me-1"></i> Download PNG
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2663,5 +2771,76 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     const apiBase = ((window as any).runtimeConfig?.apiUrl || '/api').replace(/\/api\/?$/, '');
     const relativeMatch = url.match(/\/uploads\/images\/[^/?#]+/i);
     return relativeMatch ? `${apiBase}${relativeMatch[0]}` : url;
+  }
+
+  selectedPassedAttemptIds = new Set<string>();
+  isDownloadingZip = false;
+  showCertificateModal = false;
+  certificateModalAttempt: any = null;
+  certificatePreviewUrl = '';
+  isGeneratingCertPreview = false;
+
+  toggleAttemptSelection(attemptId: string): void {
+    if (this.selectedPassedAttemptIds.has(attemptId)) {
+      this.selectedPassedAttemptIds.delete(attemptId);
+    } else {
+      this.selectedPassedAttemptIds.add(attemptId);
+    }
+  }
+
+  isAllPassedAttemptsSelected(): boolean {
+    const passed = (this.groupedAttempts || [])
+      .map((g: any) => g.latestAttempt)
+      .filter((a: any) => a?.status === 'PASSED');
+    if (passed.length === 0) return false;
+    return passed.every((a: any) => this.selectedPassedAttemptIds.has(a._id));
+  }
+
+  toggleSelectAllPassedAttempts(event: any): void {
+    const checked = !!event?.target?.checked;
+    if (checked) {
+      for (const a of this.allAttempts || []) {
+        if (a?.status === 'PASSED') {
+          this.selectedPassedAttemptIds.add(a._id);
+        }
+      }
+    } else {
+      this.selectedPassedAttemptIds.clear();
+    }
+  }
+
+  async openCertificateModal(attempt: any): Promise<void> {
+    this.certificateModalAttempt = attempt;
+    this.certificatePreviewUrl = '';
+    this.isGeneratingCertPreview = true;
+    this.showCertificateModal = true;
+    this.cdr.detectChanges();
+    try {
+      this.certificatePreviewUrl = await createCertificateDataUrl(attempt);
+    } finally {
+      this.isGeneratingCertPreview = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  downloadSingleCertificate(attempt: any): void {
+    if (attempt) {
+      downloadCertificatePng(attempt);
+    }
+  }
+
+  async downloadSelectedCertificatesZip(): Promise<void> {
+    const selected = (this.allAttempts || []).filter(
+      (a: any) => a?.status === 'PASSED' && this.selectedPassedAttemptIds.has(a._id)
+    );
+    if (selected.length === 0) return;
+    this.isDownloadingZip = true;
+    this.cdr.detectChanges();
+    try {
+      await downloadCertificatesZip(selected);
+    } finally {
+      this.isDownloadingZip = false;
+      this.cdr.detectChanges();
+    }
   }
 }
