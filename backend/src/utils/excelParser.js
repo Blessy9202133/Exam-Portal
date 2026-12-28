@@ -84,7 +84,8 @@ const parseExcelDocument = async (fileBuffer, defaultDepartment = 'I&C', uploade
     const matchedDept = normalizeDepartment(rawDept);
 
     let diffStr = (getCellVal(colMap.difficulty) || 'EASY').toUpperCase();
-    if (diffStr === 'COMPLEX') diffStr = 'TOUGH';
+    if (diffStr === 'MEDIUM') diffStr = 'MODERATE';
+    if (diffStr === 'HARD' || diffStr === 'COMPLEX') diffStr = 'TOUGH';
     if (!['EASY', 'MODERATE', 'TOUGH'].includes(diffStr)) {
       diffStr = 'EASY';
     }

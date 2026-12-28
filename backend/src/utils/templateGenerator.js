@@ -17,8 +17,8 @@ const applyQuestionSheetValidations = (worksheet, maxRow = 500) => {
       allowBlank: true,
       showErrorMessage: true,
       errorTitle: 'Invalid Difficulty',
-      error: 'Please select EASY, MODERATE, or TOUGH from the dropdown.',
-      formulae: ['"EASY,MODERATE,TOUGH"'],
+      error: 'Please select EASY, MEDIUM, or HARD from the dropdown.',
+      formulae: ['"EASY,MEDIUM,HARD"'],
     };
     worksheet.getCell(`C${row}`).dataValidation = {
       type: 'list',
@@ -27,6 +27,12 @@ const applyQuestionSheetValidations = (worksheet, maxRow = 500) => {
       errorTitle: 'Invalid Question Type',
       error: 'Please select MCQ, MULTIPLE, or FILL_BLANK from the dropdown.',
       formulae: ['"MCQ,MULTIPLE,FILL_BLANK"'],
+    };
+    worksheet.getCell(`J${row}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      showErrorMessage: false,
+      formulae: ['"A,B,C,D"'],
     };
   }
 };
@@ -194,9 +200,12 @@ const exportExistingQuestionsExcel = async (department = 'I&C') => {
     const rowNumber = idx + 2;
     const localImgPath = getLocalImagePathFromUrl(q.imageUrl);
 
+    const displayDifficulty =
+      q.difficulty === 'MODERATE' ? 'MEDIUM' : q.difficulty === 'TOUGH' ? 'HARD' : q.difficulty || 'EASY';
+
     worksheet.addRow({
       department: q.department || department,
-      difficulty: q.difficulty || 'EASY',
+      difficulty: displayDifficulty,
       questionType: q.questionType || 'MCQ',
       questionText: q.questionText,
       imageUrl: localImgPath ? '' : (q.imageUrl || ''),
