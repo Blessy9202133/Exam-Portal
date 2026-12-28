@@ -238,11 +238,19 @@ export async function downloadCertificatePng(attempt: any): Promise<void> {
   link.click();
 }
 
-export async function downloadCertificatesZip(attempts: any[]): Promise<number> {
+function getAttemptMonthKey(attempt: any): string {
+  const raw = attempt?.completedAt || attempt?.createdAt;
+  if (!raw) return 'Other';
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return 'Other';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export async function downloadCertificatesZip(attempts: any[], monthTag?: string): Promise<number> {
   if (!attempts || attempts.length === 0) return 0;
   const zip = new JSZip();
-  const folder = zip.folder('HBL_Certificates');
-  if (!folder) return 0;
+  const rootFolder = zip.folder('HBL_Certificates');
+  if (!rootFolder) return 0;
 
   let count = 0;
   for (const attempt of attempts) {
@@ -252,7 +260,9 @@ export async function downloadCertificatesZip(attempts: any[]): Promise<number> 
       canvas.toBlob((b) => resolve(b), 'image/png')
     );
     if (blob) {
-      folder.file(buildCertificateFilename(attempt), blob);
+      const monthSub = getAttemptMonthKey(attempt);
+      const targetFolder = rootFolder.folder(monthSub) || rootFolder;
+      targetFolder.file(buildCertificateFilename(attempt), blob);
       count++;
     }
   }
@@ -262,7 +272,8 @@ export async function downloadCertificatesZip(attempts: any[]): Promise<number> 
   const url = URL.createObjectURL(zipBlob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `HBL_Certificates_${new Date().toISOString().slice(0, 10)}.zip`;
+  const suffix = monthTag && monthTag !== 'all' ? monthTag : new Date().toISOString().slice(0, 10);
+  link.download = `HBL_Certificates_${suffix}.zip`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return count;

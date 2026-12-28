@@ -3,6 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const {
   getAllAttempts,
+  exportExamResults,
   getStats,
   getExcelTemplate,
   getWordTemplate,
@@ -30,6 +31,7 @@ router.use(requireAnyRole('ADMIN', 'SUPER_ADMIN', 'HOD'));
 
 router.get('/stats', getStats);
 router.get('/attempts', getAllAttempts);
+router.get('/attempts/export', exportExamResults);
 router.post('/attempts/:id/certificate-approval', setCertificateApproval);
 
 // Question Bank Password Verification Endpoint

@@ -783,9 +783,19 @@ import {
         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
           <h6 class="fw-bold mb-0 text-dark">
             <i class="bi bi-journal-check me-2 text-primary"></i>
-            {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ allAttempts.length }})
+            {{ isSuperAdminOrHod ? 'Team Employee Exam Results' : 'Employee Exam Results' }} ({{ filteredAttemptsByMonth.length }})
           </h6>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm fw-bold shadow-xs"
+              [disabled]="filteredAttemptsByMonth.length === 0 || isExportingResults"
+              (click)="exportResultsExcel()"
+              title="Export exam results to Excel (.xlsx)"
+            >
+              <i class="bi me-1" [ngClass]="isExportingResults ? 'bi-hourglass-split' : 'bi-file-earmark-excel-fill'"></i>
+              {{ isExportingResults ? 'Exporting...' : 'Export Excel (.xlsx)' }}
+            </button>
             <button
               type="button"
               class="btn btn-success btn-sm fw-bold shadow-xs"
@@ -797,6 +807,31 @@ import {
               {{ isDownloadingZip ? 'Preparing ZIP...' : 'Download Selected Certificates (' + selectedPassedAttemptIds.size + ')' }}
             </button>
           </div>
+        </div>
+
+        <!-- Month-wise Exam Results Folders -->
+        <div class="px-3 py-2.5 bg-light border-bottom d-flex flex-wrap align-items-center gap-2" *ngIf="resultMonthFolders.length > 0">
+          <span class="small fw-semibold text-muted me-1">
+            <i class="bi bi-folder2-open me-1"></i>Month Folders:
+          </span>
+          <button
+            type="button"
+            class="btn btn-sm rounded-pill fw-semibold px-3 py-1"
+            [ngClass]="selectedResultsMonth === 'all' ? 'btn-primary' : 'btn-outline-secondary bg-white'"
+            (click)="selectResultsMonth('all')"
+          >
+            <i class="bi bi-folder-fill me-1"></i> All Months ({{ allAttempts.length }})
+          </button>
+          <button
+            *ngFor="let mf of resultMonthFolders"
+            type="button"
+            class="btn btn-sm rounded-pill fw-semibold px-3 py-1"
+            [ngClass]="selectedResultsMonth === mf.key ? 'btn-primary' : 'btn-outline-secondary bg-white'"
+            (click)="selectResultsMonth(mf.key)"
+          >
+            <i class="bi me-1" [ngClass]="selectedResultsMonth === mf.key ? 'bi-folder2-open' : 'bi-folder-fill text-warning'"></i>
+            {{ mf.label }} ({{ mf.count }})
+          </button>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
@@ -2695,10 +2730,54 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   groupedAttempts: any[] = [];
+  selectedResultsMonth = 'all';
+  resultMonthFolders: { key: string; label: string; count: number }[] = [];
+  isExportingResults = false;
 
-  buildGroupedAttempts(): void {
-    const map = new Map<string, any>();
+  private getAttemptMonthKey(attempt: any): string {
+    const raw = attempt?.completedAt || attempt?.createdAt;
+    if (!raw) return 'other';
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return 'other';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  get filteredAttemptsByMonth(): any[] {
+    if (this.selectedResultsMonth === 'all') return this.allAttempts || [];
+    return (this.allAttempts || []).filter(
+      (a: any) => this.getAttemptMonthKey(a) === this.selectedResultsMonth
+    );
+  }
+
+  selectResultsMonth(monthKey: string): void {
+    this.selectedResultsMonth = monthKey;
+    this.selectedPassedAttemptIds.clear();
+    this.buildGroupedAttempts(false);
+  }
+
+  buildMonthFolders(): void {
+    const counts = new Map<string, number>();
     for (const attempt of this.allAttempts || []) {
+      const k = this.getAttemptMonthKey(attempt);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const keys = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
+    this.resultMonthFolders = keys.map((k) => {
+      let label = k;
+      if (/^\d{4}-\d{2}$/.test(k)) {
+        const [y, m] = k.split('-').map(Number);
+        label = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+      return { key: k, label, count: counts.get(k) || 0 };
+    });
+  }
+
+  buildGroupedAttempts(rebuildFolders = true): void {
+    if (rebuildFolders) {
+      this.buildMonthFolders();
+    }
+    const map = new Map<string, any>();
+    for (const attempt of this.filteredAttemptsByMonth) {
       const key = attempt.employeeId || attempt.employeeName || attempt._id;
       if (!map.has(key)) {
         map.set(key, {
@@ -2713,6 +2792,28 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
       }
     }
     this.groupedAttempts = Array.from(map.values());
+  }
+
+  exportResultsExcel(): void {
+    this.isExportingResults = true;
+    this.adminService.exportExamResultsExcel(this.selectedResultsMonth).subscribe({
+      next: (blob) => {
+        this.isExportingResults = false;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const tag = this.selectedResultsMonth !== 'all' ? this.selectedResultsMonth : 'All';
+        link.download = `Exam_Results_${tag}.xlsx`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.isExportingResults = false;
+        alert(err.error?.message || 'Failed to export exam results.');
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   toggleCertificateApproval(attempt: any, approved: boolean): void {
@@ -2769,7 +2870,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   toggleSelectAllPassedAttempts(event: any): void {
     const checked = !!event?.target?.checked;
     if (checked) {
-      for (const a of this.allAttempts || []) {
+      for (const a of this.filteredAttemptsByMonth) {
         if (a?.status === 'PASSED') {
           this.selectedPassedAttemptIds.add(a._id);
         }
@@ -2800,14 +2901,14 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   async downloadSelectedCertificatesZip(): Promise<void> {
-    const selected = (this.allAttempts || []).filter(
+    const selected = this.filteredAttemptsByMonth.filter(
       (a: any) => a?.status === 'PASSED' && this.selectedPassedAttemptIds.has(a._id)
     );
     if (selected.length === 0) return;
     this.isDownloadingZip = true;
     this.cdr.detectChanges();
     try {
-      await downloadCertificatesZip(selected);
+      await downloadCertificatesZip(selected, this.selectedResultsMonth);
     } finally {
       this.isDownloadingZip = false;
       this.cdr.detectChanges();

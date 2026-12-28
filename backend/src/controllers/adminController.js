@@ -10,6 +10,7 @@ const {
   generateWordTemplate,
   exportExistingQuestionsExcel,
   generateEmployeeExcelTemplate,
+  exportExamResultsExcel,
 } = require('../utils/templateGenerator');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
@@ -40,26 +41,31 @@ const buildManagerReporteeFilter = (user) => {
   return orConditions;
 };
 
+const buildScopedAttemptsFilter = async (user) => {
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'HOD';
+  const filter = {};
+
+  if (isSuperAdmin) {
+    const orConditions = buildManagerReporteeFilter(user);
+    let reporteeEmpIds = [];
+    if (orConditions.length > 0) {
+      const reportees = await Employee.find({ $or: orConditions }).select('employeeId');
+      reporteeEmpIds = reportees.map((e) => e.employeeId);
+    }
+
+    if (reporteeEmpIds.length > 0) {
+      filter.employeeId = { $in: reporteeEmpIds };
+    } else if (user?.department) {
+      filter.department = user.department;
+    }
+  }
+  return filter;
+};
+
 // Get all exam attempts across employees (scoped to reporting manager reportees for Super Admin)
 const getAllAttempts = async (req, res) => {
   try {
-    const isSuperAdmin = req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'HOD';
-    let filter = {};
-
-    if (isSuperAdmin) {
-      const orConditions = buildManagerReporteeFilter(req.user);
-      let reporteeEmpIds = [];
-      if (orConditions.length > 0) {
-        const reportees = await Employee.find({ $or: orConditions }).select('employeeId');
-        reporteeEmpIds = reportees.map((e) => e.employeeId);
-      }
-
-      if (reporteeEmpIds.length > 0) {
-        filter.employeeId = { $in: reporteeEmpIds };
-      } else if (req.user?.department) {
-        filter.department = req.user.department;
-      }
-    }
+    const filter = await buildScopedAttemptsFilter(req.user);
 
     const attempts = await ExamAttempt.find(filter)
       .populate('employee', 'profilePhotoUrl')
@@ -79,6 +85,39 @@ const getAllAttempts = async (req, res) => {
   } catch (error) {
     console.error('Error fetching attempts:', error);
     res.status(500).json({ message: 'Error fetching attempts' });
+  }
+};
+
+// Export Exam Results to Excel (.xlsx), optionally filtered by month (YYYY-MM)
+const exportExamResults = async (req, res) => {
+  try {
+    const filter = await buildScopedAttemptsFilter(req.user);
+    const monthParam = String(req.query?.month || '').trim();
+
+    if (/^\d{4}-\d{2}$/.test(monthParam)) {
+      const [yearStr, monStr] = monthParam.split('-');
+      const year = Number(yearStr);
+      const monIdx = Number(monStr) - 1;
+      const startDate = new Date(year, monIdx, 1, 0, 0, 0, 0);
+      const endDate = new Date(year, monIdx + 1, 1, 0, 0, 0, 0);
+      filter.completedAt = { $gte: startDate, $lt: endDate };
+    }
+
+    const attempts = await ExamAttempt.find(filter)
+      .populate('employee', 'email profilePhotoUrl')
+      .select('-answers')
+      .sort({ completedAt: -1 });
+
+    const label = /^\d{4}-\d{2}$/.test(monthParam) ? `Results ${monthParam}` : 'All Exam Results';
+    const buffer = await exportExamResultsExcel(attempts, label);
+    const fileTag = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : 'All';
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Exam_Results_${fileTag}.xlsx"`);
+    res.send(buffer);
+  } catch (error) {
+    console.error('Error exporting exam results:', error);
+    res.status(500).json({ message: 'Failed to export exam results' });
   }
 };
 
@@ -989,6 +1028,7 @@ const setCertificateApproval = async (req, res) => {
 
 module.exports = {
   getAllAttempts,
+  exportExamResults,
   getStats,
   getExcelTemplate,
   getWordTemplate,

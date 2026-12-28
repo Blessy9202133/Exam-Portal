@@ -170,4 +170,12 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  exportExamResultsExcel(month?: string): Observable<Blob> {
+    const qs = month && month !== 'all' ? `?month=${encodeURIComponent(month)}` : '';
+    return this.http.get(`${this.apiUrl}/attempts/export${qs}`, {
+      headers: this.getAuthHeaders(),
+      responseType: 'blob',
+    });
+  }
 }
