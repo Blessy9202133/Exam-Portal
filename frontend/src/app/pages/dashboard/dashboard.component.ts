@@ -25,10 +25,15 @@ import { resolveMediaUrl } from '../../utils/certificateGenerator';
               <i class="bi bi-speedometer2 me-1"></i> Admin Panel
             </a>
 
-            <!-- Employee Start Exam Button (when link is active & attempt available) -->
-            <a *ngIf="isExamAllowed()" routerLink="/exam" class="btn btn-success btn-lg px-4 fw-bold shadow-sm">
+            <!-- Employee Start Exam Button (when link is active, attempt available, AND photo uploaded) -->
+            <a *ngIf="isExamAllowed() && (employee.profilePhotoUrl || employee.role === 'ADMIN')" routerLink="/exam" class="btn btn-success btn-lg px-4 fw-bold shadow-sm">
               <i class="bi bi-play-circle-fill me-2"></i> Start Exam Now
             </a>
+
+            <!-- Photo Required Before Starting Exam -->
+            <button *ngIf="isExamAllowed() && !employee.profilePhotoUrl && employee.role !== 'ADMIN'" class="btn btn-warning btn-lg text-dark px-4 fw-bold shadow-sm" disabled>
+              <i class="bi bi-camera-fill me-2"></i> Upload Photo to Start
+            </button>
 
             <!-- Employee Locked Button (when attempt consumed) -->
             <button *ngIf="!isExamAllowed() && isAttemptConsumed()" class="btn btn-danger btn-lg px-4 fw-bold shadow-sm" disabled>
@@ -45,8 +50,20 @@ import { resolveMediaUrl } from '../../utils/certificateGenerator';
 
       <!-- Exam Link & Attempt Status Alert Banner for Employees -->
       <div *ngIf="employee.role !== 'ADMIN'" class="mb-4">
-        <!-- Active Link State -->
-        <div *ngIf="isExamAllowed()" class="alert alert-success border-success border-2 rounded-4 shadow-sm py-3 px-4 d-flex align-items-center justify-content-between">
+        <!-- Active Link State (Photo Missing) -->
+        <div *ngIf="isExamAllowed() && !employee.profilePhotoUrl" class="alert alert-warning border-warning border-2 rounded-4 shadow-sm py-3 px-4 d-flex align-items-center justify-content-between">
+          <div class="d-flex align-items-center gap-3">
+            <i class="bi bi-camera-fill text-warning fs-3"></i>
+            <div>
+              <strong class="d-block text-dark fs-6">Exam Link is Active — Photo Upload Required Before Starting</strong>
+              <span class="text-muted small">Please upload your photo in the <strong>Employee Details</strong> card on the right. Once your photo is saved, <strong>Start Exam Now</strong> will unlock automatically.</span>
+            </div>
+          </div>
+          <span class="badge bg-warning text-dark px-3 py-2 fw-bold fs-7">PHOTO REQUIRED</span>
+        </div>
+
+        <!-- Active Link State (Ready to Start) -->
+        <div *ngIf="isExamAllowed() && employee.profilePhotoUrl" class="alert alert-success border-success border-2 rounded-4 shadow-sm py-3 px-4 d-flex align-items-center justify-content-between">
           <div class="d-flex align-items-center gap-3">
             <i class="bi bi-check-circle-fill text-success fs-3"></i>
             <div>

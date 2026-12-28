@@ -70,6 +70,13 @@ const startExam = async (req, res) => {
           status: examAccess.status || 'LOCKED',
         });
       }
+
+      if (!employee.profilePhotoUrl) {
+        return res.status(403).json({
+          message: 'Please upload your photo on your Dashboard before starting the exam.',
+          photoRequired: true,
+        });
+      }
     }
 
     // Equal difficulty quota for all candidates: 10 Easy, 8 Moderate, 7 Tough
